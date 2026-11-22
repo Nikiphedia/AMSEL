@@ -175,9 +175,9 @@ Die Werte erscheinen direkt unter dem Frequenzbereich-Text in der Annotationslis
 
 **Woraus gerechnet wird:** immer aus dem ungefilterten Spektrogramm, die Filtereinstellung aendert die Werte nicht. Wird eine Grenze der Annotation verschoben, werden die Werte neu gerechnet.
 
-**Messwerte neu berechnen:** Der Knopf im Kopf der Annotationsliste rechnet die Messwerte aller Annotationen der geladenen Dateien neu und ueberschreibt die vorhandenen. Noetig in zwei Faellen:
-- nach einem Scan: dieser gibt nur den Annotationen in der sichtbaren Zoom-Ansicht Messwerte
-- bei Projekten aus einer Version vor 0.0.10: dort konnten die Werte aus der falschen Stelle der Aufnahme stammen
+**Messwerte neu berechnen:** Der Knopf im Kopf der Annotationsliste rechnet die Messwerte aller Annotationen der geladenen Dateien neu und ueberschreibt die vorhandenen. Noetig bei Projekten aus einer Version vor 0.0.10: dort konnten die Werte aus der falschen Stelle der Aufnahme stammen. In Version 0.0.10 selbst gibt ein Scan nur den Annotationen in der sichtbaren Zoom-Ansicht Messwerte; auch dort hilft der Knopf.
+
+**Nach einem Scan** (ab der Version nach 0.0.10) werden die Messwerte aller Annotationen des Scans im Hintergrund gerechnet; die Seitenleiste zeigt "Messwerte... n/m". Die Oberflaeche bleibt dabei bedienbar.
 
 Annotationen, deren Audiodatei nicht geladen ist, behalten ihre Werte; die Statuszeile nennt die Anzahl.
 

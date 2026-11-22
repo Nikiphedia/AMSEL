@@ -294,6 +294,7 @@ class CompareViewModel {
             viewEndSec = { _uiState.value.viewEndSec },
             zoomedSpectrogramData = { _uiState.value.zoomedSpectrogramData },
             messwertDaten = { _uiState.value.originalZoomedData ?: _uiState.value.zoomedSpectrogramData },
+            messwerteNachScan = { scanAnnotationen -> messwerteNachScan(scanAnnotationen) },
             annotations = { _uiState.value.annotations },
             activeAnnotation = { _uiState.value.activeAnnotation },
             activeAnnotationId = { _uiState.value.activeAnnotationId },
@@ -1405,33 +1406,12 @@ class CompareViewModel {
     fun messwerteNeuBerechnen() {
         val alle = _uiState.value.annotations
         if (alle.isEmpty()) return
-        val audio = audioManager.state.value
         scope.launch {
             val startNano = System.nanoTime()
             _localState.update { it.copy(isProcessing = true, sidebarStatus = "Berechne Messwerte...") }
             try {
-                val neu = HashMap<String, ch.etasystems.amsel.core.annotation.AnnotationMetrics>()
-                var bearbeitet = 0
-                val jeDatei = alle.groupBy { it.audioFileId.ifEmpty { audio.activeFileId ?: "" } }
-                for ((fileId, gruppe) in jeDatei) {
-                    val datei = audio.loadedFiles[fileId]
-                    // Ohne Audio (Datei nicht geladen, Sonogramm-Bild) gibt es nichts zu rechnen
-                    if (datei == null || datei.durationSec <= 0f) continue
-                    val bloecke = ch.etasystems.amsel.core.annotation.AnnotationMetricsAnalyzer
-                        .bloecke(gruppe, datei.durationSec)
-                    for (block in bloecke) {
-                        val daten = spectrogramManager.computeRegion(
-                            datei.audioSegment, datei.pcmCache, datei.audioFile, block.startSec, block.endSec
-                        )
-                        for (a in block.annotationen) {
-                            val m = ch.etasystems.amsel.core.annotation.AnnotationMetricsAnalyzer.compute(
-                                daten, a.startTimeSec, a.endTimeSec, a.lowFreqHz, a.highFreqHz
-                            )
-                            if (m.isComputed) neu[a.id] = m
-                        }
-                        bearbeitet += block.annotationen.size
-                        _localState.update { it.copy(sidebarStatus = "Berechne Messwerte... $bearbeitet/${alle.size}") }
-                    }
+                val neu = berechneMesswerte(alle) { bearbeitet ->
+                    _localState.update { it.copy(sidebarStatus = "Berechne Messwerte... $bearbeitet/${alle.size}") }
                 }
                 annotationManager.setzeMesswerte(neu)
                 ch.etasystems.amsel.core.audio.PerformanceLog.eintrag(
@@ -1456,6 +1436,79 @@ class CompareViewModel {
             }
         }
     }
+    /**
+     * Messwerte der genannten Annotationen aus dem ungefilterten Spektrogramm ihrer Datei,
+     * blockweise gerechnet (jeder Block mit Kontext fuer den Rauschpegel). Annotationen ohne
+     * geladene Datei oder ohne messbares Ergebnis fehlen im Ergebnis.
+     */
+    private suspend fun berechneMesswerte(
+        annotationen: List<Annotation>,
+        fortschritt: (bearbeitet: Int) -> Unit = {}
+    ): Map<String, ch.etasystems.amsel.core.annotation.AnnotationMetrics> {
+        val audio = audioManager.state.value
+        val neu = HashMap<String, ch.etasystems.amsel.core.annotation.AnnotationMetrics>()
+        var bearbeitet = 0
+        val jeDatei = annotationen.groupBy { it.audioFileId.ifEmpty { audio.activeFileId ?: "" } }
+        for ((fileId, gruppe) in jeDatei) {
+            val datei = audio.loadedFiles[fileId]
+            // Ohne Audio (Datei nicht geladen, Sonogramm-Bild) gibt es nichts zu rechnen
+            if (datei == null || datei.durationSec <= 0f) continue
+            val bloecke = ch.etasystems.amsel.core.annotation.AnnotationMetricsAnalyzer
+                .bloecke(gruppe, datei.durationSec)
+            for (block in bloecke) {
+                val daten = spectrogramManager.computeRegion(
+                    datei.audioSegment, datei.pcmCache, datei.audioFile, block.startSec, block.endSec
+                )
+                for (a in block.annotationen) {
+                    val m = ch.etasystems.amsel.core.annotation.AnnotationMetricsAnalyzer.compute(
+                        daten, a.startTimeSec, a.endTimeSec, a.lowFreqHz, a.highFreqHz
+                    )
+                    if (m.isComputed) neu[a.id] = m
+                }
+                bearbeitet += block.annotationen.size
+                fortschritt(bearbeitet)
+            }
+        }
+        return neu
+    }
+
+    /**
+     * Nach einem Scan: Messwerte fuer alle Annotationen des Scans, auch ausserhalb der
+     * sichtbaren Zoom-Ansicht. Waehrend des Scans stammen die Werte nur aus der Zoom-Ansicht
+     * (schnell, aber unvollstaendig und am Rand der Ansicht mit zu wenig Kontext); hier werden
+     * sie fuer alle gleich gerechnet. Die Oberflaeche bleibt dabei bedienbar.
+     * Ein Fehler hier darf den Scan nicht als gescheitert erscheinen lassen.
+     */
+    private suspend fun messwerteNachScan(scanAnnotationen: List<Annotation>) {
+        if (scanAnnotationen.isEmpty()) return
+        val startNano = System.nanoTime()
+        try {
+            val neu = berechneMesswerte(scanAnnotationen) { bearbeitet ->
+                _localState.update { it.copy(sidebarStatus = "Messwerte... $bearbeitet/${scanAnnotationen.size}") }
+            }
+            // Nur uebernehmen, wo die Grenzen seit dem Scan unveraendert sind: eine inzwischen
+            // verschobene Annotation hat ihre Messwerte schon aus den neuen Grenzen.
+            val vorher = scanAnnotationen.associateBy { it.id }
+            val gueltig = _uiState.value.annotations.filter { a ->
+                val v = vorher[a.id]
+                v != null && a.startTimeSec == v.startTimeSec && a.endTimeSec == v.endTimeSec &&
+                    a.lowFreqHz == v.lowFreqHz && a.highFreqHz == v.highFreqHz
+            }.mapNotNull { a -> neu[a.id]?.let { a.id to it } }.toMap()
+            annotationManager.setzeMesswerte(gueltig)
+            ch.etasystems.amsel.core.audio.PerformanceLog.eintrag(
+                "  Messwerte nach Scan: ${gueltig.size} von ${scanAnnotationen.size} Annotationen in " +
+                    "${ch.etasystems.amsel.core.audio.PerformanceLog.f1(ch.etasystems.amsel.core.audio.PerformanceLog.msSeit(startNano))} ms"
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("Messwerte nach Scan fehlgeschlagen", e)
+        } finally {
+            // Nur die eigene Anzeige raeumen, nicht die einer inzwischen gestarteten Suche
+            _localState.update { if (it.sidebarStatus.startsWith("Messwerte...")) it.copy(sidebarStatus = "") else it }
+        }
+    }
+
     fun getSelectedAnnotations(): List<Annotation> = annotationManager.getSelectedAnnotations()
 
     // ====================================================================

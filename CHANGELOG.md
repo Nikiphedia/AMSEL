@@ -2,6 +2,11 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveroeffentlicht]
+
+### Fehlerbehebungen
+- Nach einem Scan haben alle Annotationen des Scans Messwerte, nicht nur jene in der sichtbaren Zoom-Ansicht. Die Werte werden nach dem Scan im Hintergrund fuer alle gleich gerechnet (mit Kontext fuer den Rauschpegel); bis dahin stehen vorlaeufige Werte aus der Zoom-Ansicht
+
 ## [0.0.10] — 2026-11-18
 
 ### Neue Funktionen

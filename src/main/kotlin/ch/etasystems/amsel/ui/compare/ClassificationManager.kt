@@ -49,6 +49,8 @@ data class ClassificationAudioProvider(
     val zoomedSpectrogramData: () -> SpectrogramData?,
     /** Ungefilterte Zoom-Daten fuer die Messwerte je Annotation (unabhaengig vom Filter). */
     val messwertDaten: () -> SpectrogramData? = zoomedSpectrogramData,
+    /** Nach dem Scan: Messwerte aller Scan-Annotationen, auch ausserhalb der Zoom-Ansicht. */
+    val messwerteNachScan: suspend (List<Annotation>) -> Unit = {},
     val annotations: () -> List<Annotation>,
     val activeAnnotation: () -> Annotation?,
     val activeAnnotationId: () -> String?,
@@ -700,6 +702,10 @@ class ClassificationManager(
                 }
 
                 onDirtyChanged()
+
+                // Zuletzt, bei bereits freigegebener Oberflaeche: die Zoom-Ansicht deckt nur
+                // einen Teil der Aufnahme ab, die uebrigen Annotationen haetten keine Messwerte.
+                audioData.messwerteNachScan(newAnnotations)
             } catch (e: CancellationException) {
                 logger.debug("[FullScan] Scan abgebrochen (neuer Scan gestartet)")
                 _isBackgroundScanning.value = false
