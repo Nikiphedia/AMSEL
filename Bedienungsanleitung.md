@@ -234,7 +234,7 @@ GPS-Koordinaten koennen auf drei Wegen pro Aufnahme gesetzt werden:
 3. Bestaetigen mit "OK"
 
 ### B) Raven Selection Table Import (mit GPS-Spalten)
-Wenn die importierte Raven-Tabelle die Spalten `Latitude`, `Longitude` und `Altitude (m)` enthaelt, werden die GPS-Daten automatisch in die Aufnahme-Metadaten uebernommen (erste gueltige Zeile).
+Wenn die importierte Raven-Tabelle die Spalten `Latitude`, `Longitude` (oder `Lat`, `Lon`) und `Altitude (m)` enthaelt, werden die GPS-Daten automatisch in die Aufnahme-Metadaten uebernommen (erste gueltige Zeile).
 Siehe Abschnitt 11.
 
 ### C) GPX-Tracklog Import
@@ -264,8 +264,26 @@ AMSEL unterstuetzt das Raven Pro TSV-Format fuer Annotationstabellen.
 - `Begin Time (s)`, `End Time (s)`, `Low Freq (Hz)`, `High Freq (Hz)`
 
 **Optionale Spalten:**
-- `Species`, `Scientific Name`, `Confidence`, `Status`, `Notes`
-- `Latitude`, `Longitude`, `Altitude (m)` (fuer GPS-Import)
+- `Species`, `Scientific Name`, `Confidence`, `Status`, `Corrected Species`, `Notes`
+- `Latitude`, `Longitude`, `Altitude (m)` (fuer GPS-Import); `Lat` und `Lon` werden ebenso gelesen
+- `Begin File`: nennt die Tabelle je Zeile eine Datei, geht die Zeile an die geladene Datei dieses Namens
+
+### Tabellen aus PIROL (Android-App)
+PIROL legt in jeder Session die Datei `recording.selections.txt` ab. Vorgehen:
+1. Alle Audiodateien der Session laden (`recording.wav`, `recording-002.wav`, ...)
+2. Die Tabelle ueber den Raven-Import einlesen
+
+AMSEL uebernimmt dabei:
+- **Zuordnung:** Jede Erkennung kommt in die Datei, in der sie liegt. Zeilen von Dateien, die nicht geladen sind, werden ausgelassen; die Statuszeile nennt die Anzahl
+- **Verifikation aus dem Feld:** bestaetigt, unsicher und abgelehnt erscheinen als Status der Annotation. Abgelehnte Erkennungen werden importiert und als abgelehnt markiert, nicht verworfen
+- **Korrigierte Art:** wird als bestaetigte Art eingetragen, die urspruenglich erkannte als abgelehnt. PIROL schreibt die Korrektur als freien Text (meist den Landesnamen); findet AMSEL dazu keine Art, bleibt der Text als Label stehen
+- **Sprach-Memos:** Der Pfad der Memo-Datei steht in der Notiz der Annotation. Ein Session-Memo erscheint als Markierung "Memo". Abspielen in AMSEL ist noch nicht moeglich
+- **Aufnahme-Metadaten:** Datum, Startzeit und Position jeder Datei werden aus der Tabelle gesetzt; bereits eingetragenes Datum und Uhrzeit bleiben
+- **Zusatzangaben** (Uhrzeit, Position je Erkennung, Fensterzahl, Zweitmodell, Session-Bemerkung): bleiben an der Annotation erhalten, stehen in der Annotationsliste und im Raven-Export
+
+Stueckzahl, Atlascode und Notiz je Erkennung stehen nicht in der Tabelle, sondern in `detections.jsonl`; diese Datei liest AMSEL noch nicht.
+
+Wissenschaftliche Namen, die sich zwischen Modellversionen geaendert haben, erkennt AMSEL ueber eine Alias-Liste in beiden Schreibweisen.
 
 ---
 

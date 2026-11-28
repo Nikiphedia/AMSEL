@@ -49,7 +49,12 @@ object RavenSelectionExporter {
             listOf(RavenSelectionImporter.SPALTE_OFFSET) +
                 (OrtungsDaten.SPALTEN - pflichtSpalten.toSet() - metrikSpalten.toSet() - amselSpalten.toSet())
         } else emptyList()
-        val header = (pflichtSpalten + amselSpalten + metrikSpalten + gpsSpalten + ortungsSpalten).joinToString("\t")
+        // PIROL-Zusatzspalten unveraendert anhaengen (Reihenfolge der PIROL-Tabelle); Spalten,
+        // die AMSEL schon selbst schreibt (z.B. "Status"), nicht doppelt.
+        val schonDa = (pflichtSpalten + amselSpalten + metrikSpalten + gpsSpalten + ortungsSpalten).toSet()
+        val vorhandeneZusatz = sorted.flatMapTo(HashSet()) { it.zusatz.keys }
+        val zusatzSpalten = RavenSelectionImporter.PIROL_SPALTEN.filter { it in vorhandeneZusatz && it !in schonDa }
+        val header = (pflichtSpalten + amselSpalten + metrikSpalten + gpsSpalten + ortungsSpalten + zusatzSpalten).joinToString("\t")
 
         val zeilen = sorted.mapIndexed { idx, ann ->
             val fileInfo = fileInfoMap[ann.audioFileId]
@@ -131,7 +136,9 @@ object RavenSelectionExporter {
                 else ann.ortung?.spalten?.get(name)?.replace('\t', ' ') ?: ""
             }
 
-            (pflichtWerte + amselWerte + metrikWerte + gpsWerte + ortungsWerte).joinToString("\t")
+            val zusatzWerte = zusatzSpalten.map { name -> ann.zusatz[name]?.replace('\t', ' ') ?: "" }
+
+            (pflichtWerte + amselWerte + metrikWerte + gpsWerte + ortungsWerte + zusatzWerte).joinToString("\t")
         }
 
         // UTF-8 ohne BOM, \n als Zeilenende (Raven-Kompatibilitaet)

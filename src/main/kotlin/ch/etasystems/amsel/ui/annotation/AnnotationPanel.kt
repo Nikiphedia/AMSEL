@@ -492,6 +492,15 @@ private fun AnnotationItem(
                         color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f)
                     )
                 }
+                // Zusatzangaben aus einer PIROL-Tabelle (Uhrzeit, Position, Fensterzahl)
+                val zusatzZeile = annotation.zusatzZeile()
+                if (zusatzZeile.isNotEmpty()) {
+                    Text(
+                        zusatzZeile,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f)
+                    )
+                }
                 // Konfidenz
                 val conf = extractConfidence(annotation.label)
                 if (conf > 0f) {

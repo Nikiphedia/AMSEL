@@ -126,6 +126,7 @@ object SpeciesRegistry {
             loadFromResource()
         }
         initialized = true
+        namensIndex = null
         logger.debug("SpeciesRegistry geladen: {} Taxa", speciesMap.size)
     }
 
@@ -186,9 +187,38 @@ object SpeciesRegistry {
     // ================================================================
 
     /** Gibt die SpeciesInfo fuer einen wissenschaftlichen Namen zurueck (Unterstrich-Format). */
-    fun getSpecies(scientificName: String): SpeciesInfo? {
-        val normalized = scientificName.replace(' ', '_')
-        return speciesMap[normalized]
+    fun getSpecies(scientificName: String): SpeciesInfo? = finde(scientificName.replace(' ', '_'))
+
+    /**
+     * Art unter ihrem Namen oder, wenn die Liste sie anders fuehrt, unter einer anderen
+     * Schreibweise aus [SpeciesAliases] (alter und aktueller Name derselben Art).
+     */
+    private fun finde(normalized: String): SpeciesInfo? =
+        speciesMap[normalized]
+            ?: SpeciesAliases.andereNamen(normalized).firstNotNullOfOrNull { speciesMap[it] }
+
+    /** Landesnamen aller Sprachen (klein geschrieben) -> Art; bei Mehrdeutigkeit gewinnt der erste Eintrag. */
+    private var namensIndex: Map<String, SpeciesInfo>? = null
+
+    /**
+     * Sucht eine Art zu einem frei eingegebenen Namen: zuerst als wissenschaftlicher Name
+     * (Leerzeichen oder Unterstrich, auch ueber Aliase), dann als Landesname in irgendeiner
+     * Sprache (Gross-/Kleinschreibung egal, ganzer Name). null = nicht aufloesbar.
+     */
+    fun findeNachName(name: String): SpeciesInfo? {
+        val text = name.trim()
+        if (text.isEmpty()) return null
+        val wissenschaftlich = text.replace(' ', '_')
+        finde(wissenschaftlich)?.let { return it }
+        // Gattung gross, Rest klein ("parus major" -> "Parus_major")
+        finde(wissenschaftlich.lowercase().replaceFirstChar { it.uppercase() })?.let { return it }
+        val index = namensIndex ?: HashMap<String, SpeciesInfo>().also { neu ->
+            for (info in speciesMap.values) {
+                for (landesname in info.commonNames.values) neu.putIfAbsent(landesname.trim().lowercase(), info)
+            }
+            namensIndex = neu
+        }
+        return index[text.lowercase()]
     }
 
     /** Alle registrierten Arten. */
@@ -232,7 +262,7 @@ object SpeciesRegistry {
      */
     fun getDisplayName(scientificName: String, locale: String = "de"): String {
         val normalized = scientificName.replace(' ', '_')
-        val info = speciesMap[normalized]
+        val info = finde(normalized)
             ?: return normalized.replace('_', ' ')  // Unbekannte Art: Unterstrich -> Leerzeichen
 
         val fallback = normalized.replace('_', ' ')
@@ -276,7 +306,7 @@ object SpeciesRegistry {
     /** IUCN-Schutzstatus fuer eine Art (LC, NT, VU, EN, CR, EW, EX, DD, NE). */
     fun getIucnStatus(scientificName: String): String? {
         val normalized = scientificName.replace(' ', '_')
-        return speciesMap[normalized]?.iucnStatus
+        return finde(normalized)?.iucnStatus
     }
 
     // ================================================================

@@ -1113,9 +1113,10 @@ class CompareViewModel {
     }
 
     /**
-     * Importiert eine Raven Pro Selection Table (.txt, TSV) als Annotationen fuer die
-     * aktive Audio-Datei. Enthaelt die Tabelle GPS-Spalten, werden diese als Aufnahme-
-     * Metadaten der aktiven Datei gesetzt.
+     * Importiert eine Raven Pro Selection Table (.txt, TSV) als Annotationen. Nennt die
+     * Tabelle je Zeile eine Datei (Sitta, PIROL, AMSEL-Export), geht jede Zeile an die geladene
+     * Datei dieses Namens, sonst an die aktive. Position und, bei PIROL-Tabellen, Datum und
+     * Uhrzeit des Dateianfangs werden als Aufnahme-Metadaten der jeweiligen Datei gesetzt.
      */
     fun importRavenSelections(datei: java.io.File) {
         scope.launch(Dispatchers.IO) {
@@ -1124,11 +1125,13 @@ class CompareViewModel {
                 return@launch
             }
 
-            // Sitta-Tabellen decken mehrere Dateien ab: jede Zeile geht an ihre geladene Datei
-            val geladen = audioManager.state.value.loadedFiles.values.associate { it.audioFile.name to it.fileId }
+            // Tabellen koennen mehrere Dateien abdecken: jede Zeile geht an ihre geladene Datei
+            val geladeneDateien = audioManager.state.value.loadedFiles.values
+            val geladen = geladeneDateien.associate { it.audioFile.name to it.fileId }
+            val dauer = geladeneDateien.associate { it.fileId to it.durationSec }
 
             val ergebnis = try {
-                ch.etasystems.amsel.core.export.RavenSelectionImporter.importiere(datei, aktiveId, geladen)
+                ch.etasystems.amsel.core.export.RavenSelectionImporter.importiere(datei, aktiveId, geladen, dauer)
             } catch (e: Exception) {
                 _localState.update { it.copy(statusText = "Raven-Lesefehler: ${e.message}") }
                 return@launch
@@ -1155,18 +1158,25 @@ class CompareViewModel {
                 autoSaveProject()
             }
 
-            if (ergebnis.gpsMetadata != null) {
+            if (ergebnis.metaJeDatei.isNotEmpty()) {
                 val pf = projectManager.state.value.projectFile
                 if (pf != null) {
                     try {
                         val project = ProjectStore.load(pf)
                         val updatedFiles = project.audioFiles.map { ref ->
-                            if (ref.id == aktiveId) {
+                            val neu = ergebnis.metaJeDatei[ref.id]
+                            if (neu != null) {
+                                // Position aus der Tabelle ersetzt die vorhandene; Datum und Uhrzeit
+                                // nur, wo noch nichts eingetragen ist (Handeingabe bleibt)
                                 val existing = ref.recordingMeta ?: RecordingMetadata()
+                                val hatGps = neu.latitude != 0.0 && neu.longitude != 0.0
                                 ref.copy(recordingMeta = existing.copy(
-                                    latitude  = ergebnis.gpsMetadata.latitude,
-                                    longitude = ergebnis.gpsMetadata.longitude,
-                                    altitude  = ergebnis.gpsMetadata.altitude
+                                    date = existing.date.ifEmpty { neu.date },
+                                    time = existing.time.ifEmpty { neu.time },
+                                    isPirolFile = existing.isPirolFile || neu.isPirolFile,
+                                    latitude  = if (hatGps) neu.latitude else existing.latitude,
+                                    longitude = if (hatGps) neu.longitude else existing.longitude,
+                                    altitude  = if (hatGps) neu.altitude else existing.altitude
                                 ))
                             } else ref
                         }

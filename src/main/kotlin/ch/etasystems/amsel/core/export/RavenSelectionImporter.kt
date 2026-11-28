@@ -6,6 +6,8 @@ import ch.etasystems.amsel.core.annotation.SpeciesCandidate
 import ch.etasystems.amsel.data.SpeciesRegistry
 import ch.etasystems.amsel.data.RecordingMetadata
 import java.io.File
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * Ergebnis eines Raven-Imports.
@@ -13,14 +15,20 @@ import java.io.File
  * @property annotationen Die erfolgreich geparsten Annotationen.
  * @property gpsMetadata  Erste gueltige GPS-Zeile als RecordingMetadata (null wenn keine GPS-Daten vorhanden).
  * @property fehler       Hinweise zu uebersprungenen Zeilen bzw. fehlenden Pflichtspalten.
- * @property andereDatei  Zeilen einer Sitta-Tabelle, die zu einer anderen Audiodatei gehoeren
+ * @property andereDatei  Zeilen, die zu einer anderen (nicht geladenen) Audiodatei gehoeren
  *                        oder keiner Datei zugeordnet sind (Ruf vor Aufnahmebeginn). Kein Fehler.
+ * @property metaJeDatei  Aufnahme-Metadaten je AudioFileId aus der Tabelle: erste gueltige
+ *                        Position der Datei und, bei PIROL-Tabellen, Datum und Uhrzeit des
+ *                        Dateianfangs. Nur gesetzte Felder sind gefuellt.
+ * @property istPirol     Die Tabelle stammt aus PIROL (Spalten "Cluster" und "Windows").
  */
 data class RavenImportResult(
     val annotationen: List<Annotation>,
     val gpsMetadata: RecordingMetadata?,
     val fehler: List<String>,
-    val andereDatei: Int = 0
+    val andereDatei: Int = 0,
+    val metaJeDatei: Map<String, RecordingMetadata> = emptyMap(),
+    val istPirol: Boolean = false
 )
 
 /**
@@ -31,13 +39,20 @@ data class RavenImportResult(
  *   - Begin Time (s), End Time (s), Low Freq (Hz), High Freq (Hz)
  *
  * Optionale Spalten:
- *   - Species, Scientific Name, Confidence, Status, Notes
- *   - GPS: Latitude, Longitude, Altitude (m)
+ *   - Species, Scientific Name, Confidence, Status, Corrected Species, Notes
+ *   - GPS: Latitude/Longitude oder Lat/Lon, Altitude (m)
  *
  * Sitta-Tabellen (Spalten "Begin File" und "File Offset (s)"): Eine Tabelle deckt die ganze
  * Mission ab, "Begin Time (s)" zaehlt ab Missionsbeginn. Jede Zeile geht an die
  * geladene Audiodatei aus "Begin File", mit "File Offset (s)" als Startzeit. Die uebrigen Spalten
  * ([OrtungsDaten.SPALTEN]) bleiben in [Annotation.ortung] erhalten.
+ *
+ * Tabellen mit "Begin File", ohne "File Offset (s)" (PIROL, AMSEL-Export): "Begin Time (s)" zaehlt
+ * ab Anfang der Datei aus "Begin File". Jede Zeile geht an die geladene Datei dieses Namens.
+ *
+ * PIROL-Tabellen (Spalten "Cluster" und "Windows"): der Verifikationsstatus wird uebernommen,
+ * Sprach-Memos werden zu Notizen, die uebrigen Spalten ([PIROL_SPALTEN]) bleiben in
+ * [Annotation.zusatz] erhalten.
  *
  * Float-Parsing akzeptiert sowohl "." als auch "," als Dezimaltrenner (Locale-tolerant).
  */
@@ -50,11 +65,48 @@ object RavenSelectionImporter {
     private const val SPALTE_SPECIES = "Species"
     private const val SPALTE_SCI     = "Scientific Name"
     private const val SPALTE_KONF    = "Confidence"
-    private const val SPALTE_LAT     = "Latitude"
-    private const val SPALTE_LON     = "Longitude"
     private const val SPALTE_ALT     = "Altitude (m)"
+    private const val SPALTE_STATUS  = "Status"
+    private const val SPALTE_KORREKTUR = "Corrected Species"
+    private const val SPALTE_NOTIZ   = "Notes"
+    private const val SPALTE_ZEIT    = "Begin Date Time"
+    private const val SPALTE_MEMO    = "Memo"
+    private const val SPALTE_CLUSTER = "Cluster"
+    private const val SPALTE_FENSTER = "Windows"
     internal const val SPALTE_DATEI  = "Begin File"
     internal const val SPALTE_OFFSET = "File Offset (s)"
+
+    /** Position: AMSEL und Raven schreiben die langen Namen, PIROL die kurzen. */
+    private val SPALTEN_LAT = listOf("Latitude", "Lat")
+    private val SPALTEN_LON = listOf("Longitude", "Lon")
+
+    /** Art und Landesname einer Session-Memo-Zeile in einer PIROL-Tabelle. */
+    private const val MEMO_ART = "Memo"
+
+    /**
+     * Spalten einer PIROL-Tabelle, die AMSEL unveraendert durchreicht, in der Reihenfolge der
+     * Tabelle. Zeit, Frequenzband, Datei, Art und Konfidenz fuehrt die Annotation selbst.
+     */
+    val PIROL_SPALTEN: List<String> = listOf(
+        SPALTE_ZEIT, "Common Name", "Lat", "Lon", "Simultan", "Moeglich", "Gleich",
+        "Second Model", "Second Status", "Second Score", "Second Top Species", "Second Top Score", "Second Rank",
+        SPALTE_STATUS, SPALTE_KORREKTUR, SPALTE_CLUSTER, SPALTE_FENSTER, SPALTE_MEMO, "Session-Bemerkung"
+    )
+
+    /** Verifikationsstatus einer Zeile, aus den Schreibweisen von PIROL und des AMSEL-Exports. */
+    internal enum class ZeilenStatus { OFFEN, BESTAETIGT, UNSICHER, ABGELEHNT, KORRIGIERT }
+
+    internal fun statusAus(text: String): ZeilenStatus {
+        val t = text.trim().lowercase()
+        return when {
+            t == "confirmed" || t.startsWith("verifiziert") -> ZeilenStatus.BESTAETIGT
+            t == "uncertain" || t == "unklar" -> ZeilenStatus.UNSICHER
+            // REPLACED (alte PIROL-Sessions): durch eine Alternative ersetzt, gilt als abgelehnt
+            t == "rejected" || t == "replaced" || t == "abgelehnt" -> ZeilenStatus.ABGELEHNT
+            t == "corrected" -> ZeilenStatus.KORRIGIERT
+            else -> ZeilenStatus.OFFEN
+        }
+    }
 
     /**
      * Parst die angegebene Datei und gibt Annotationen + optionale GPS-Daten zurueck.
@@ -64,12 +116,20 @@ object RavenSelectionImporter {
      * nicht zum Abbruch.
      *
      * @param datei  Die Raven .txt Datei.
-     * @param fileId AudioFileId fuer die Annotationen einer gewoehnlichen Raven-Tabelle.
-     * @param audioDateien Geladene Audiodateien: Dateiname -> AudioFileId. Bei einer Sitta-Tabelle
-     *                     wird jede Zeile der Datei aus "Begin File" zugewiesen; Zeilen anderer
-     *                     Dateien werden ausgelassen. Leer = alle Zeilen an [fileId].
+     * @param fileId AudioFileId fuer die Annotationen einer Tabelle ohne Dateiangabe.
+     * @param audioDateien Geladene Audiodateien: Dateiname -> AudioFileId. Nennt die Tabelle je
+     *                     Zeile eine Datei ("Begin File"), geht die Zeile an diese Datei; Zeilen
+     *                     nicht geladener Dateien werden ausgelassen. Leer = alle Zeilen an [fileId].
+     * @param dauerSec Laenge der geladenen Dateien: AudioFileId -> Sekunden. Eine Zeile, die ueber
+     *                 das Dateiende hinausreicht (PIROL: Episode ueber eine Segmentgrenze), wird
+     *                 dort gekuerzt. Leer = nicht kuerzen.
      */
-    fun importiere(datei: File, fileId: String, audioDateien: Map<String, String> = emptyMap()): RavenImportResult {
+    fun importiere(
+        datei: File,
+        fileId: String,
+        audioDateien: Map<String, String> = emptyMap(),
+        dauerSec: Map<String, Float> = emptyMap()
+    ): RavenImportResult {
         val idJeDatei = audioDateien.mapKeys { it.key.lowercase() }
         val zeilen = datei.bufferedReader(Charsets.UTF_8).readLines()
         if (zeilen.isEmpty()) {
@@ -100,20 +160,44 @@ object RavenSelectionImporter {
         val idxSci     = header.indexOf(SPALTE_SCI)
         val idxKonf    = header.indexOf(SPALTE_KONF)
         val idxModell  = header.indexOf(OrtungsDaten.KLASSIFIKATOR)
-        val idxLat     = header.indexOf(SPALTE_LAT)
-        val idxLon     = header.indexOf(SPALTE_LON)
+        val idxLat     = SPALTEN_LAT.firstNotNullOfOrNull { name -> header.indexOf(name).takeIf { it >= 0 } } ?: -1
+        val idxLon     = SPALTEN_LON.firstNotNullOfOrNull { name -> header.indexOf(name).takeIf { it >= 0 } } ?: -1
         val idxAlt     = header.indexOf(SPALTE_ALT)
         val idxDatei   = header.indexOf(SPALTE_DATEI)
         val idxOffset  = header.indexOf(SPALTE_OFFSET)
+        val idxStatus  = header.indexOf(SPALTE_STATUS)
+        val idxKorrektur = header.indexOf(SPALTE_KORREKTUR)
+        val idxNotiz   = header.indexOf(SPALTE_NOTIZ)
+        val idxZeit    = header.indexOf(SPALTE_ZEIT)
+        val idxMemo    = header.indexOf(SPALTE_MEMO)
+        val idxCluster = header.indexOf(SPALTE_CLUSTER)
         // Sitta-Tabelle: Zeit je Datei vorhanden, Zusatzspalten durchreichen
         val istSitta   = idxDatei >= 0 && idxOffset >= 0
+        val istPirol   = idxCluster >= 0 && header.indexOf(SPALTE_FENSTER) >= 0
         val ortungsSpalten = if (istSitta) {
             OrtungsDaten.SPALTEN.mapNotNull { name -> header.indexOf(name).takeIf { it >= 0 }?.let { name to it } }
         } else emptyList()
+        val zusatzSpalten = if (istPirol) {
+            PIROL_SPALTEN.mapNotNull { name -> header.indexOf(name).takeIf { it >= 0 }?.let { name to it } }
+        } else emptyList()
+
+        // Tabelle mit Dateiangabe je Zeile, Zeit ab Dateianfang (PIROL, AMSEL-Export).
+        // Nennt sie nur eine Datei und ist diese nicht geladen (umbenannte Aufnahme), gehen
+        // alle Zeilen wie bisher an die aktive Datei. Bei mehreren Dateien waere das falsch:
+        // dann werden die Zeilen nicht geladener Dateien ausgelassen.
+        val nachDatei = if (idxDatei >= 0 && !istSitta && idJeDatei.isNotEmpty()) {
+            val namen = zeilen.drop(1).mapNotNullTo(HashSet()) { roh ->
+                roh.split('\t').getOrNull(idxDatei)?.let { dateiname(it) }?.takeIf { it.isNotEmpty() }
+            }
+            namen.size > 1 || namen.any { it in idJeDatei }
+        } else false
+
+        val quelle = if (istPirol) "PIROL" else "Import"
 
         val annotationen = mutableListOf<Annotation>()
         val fehler       = mutableListOf<String>()
         var gpsMetadata: RecordingMetadata? = null
+        val metaJeDatei  = LinkedHashMap<String, RecordingMetadata>()
         var andereDatei = 0
 
         for (zeilenIndex in 1 until zeilen.size) {
@@ -137,30 +221,61 @@ object RavenSelectionImporter {
             var zielId: String? = fileId
             if (istSitta) {
                 // Dateiname ohne Ordner; die Tabelle schreibt "2026/1110/<Name>.wav"
-                val zeilenDatei = feld(idxDatei).trim().substringAfterLast('/').substringAfterLast('\\')
+                val zeilenDatei = dateiname(feld(idxDatei))
                 val offset = parseFloat(feld(idxOffset))
-                zielId = if (idJeDatei.isEmpty()) fileId else idJeDatei[zeilenDatei.lowercase()]
+                zielId = if (idJeDatei.isEmpty()) fileId else idJeDatei[zeilenDatei]
                 if (zeilenDatei.isEmpty() || offset == null || zielId == null) {
                     andereDatei++
                     continue
                 }
                 end = offset + (end - begin)
                 begin = offset
+            } else if (nachDatei) {
+                val zeilenDatei = dateiname(feld(idxDatei))
+                zielId = if (zeilenDatei.isEmpty()) fileId else idJeDatei[zeilenDatei]
+                if (zielId == null) {
+                    andereDatei++
+                    continue
+                }
+                // PIROL: eine Episode ueber eine Segmentgrenze endet hinter dem Dateiende
+                val dauer = dauerSec[zielId]
+                if (dauer != null && dauer > 0f) {
+                    if (begin >= dauer) {
+                        fehler.add("Zeile ${zeilenIndex + 1}: Beginn hinter dem Ende der Datei")
+                        continue
+                    }
+                    if (end > dauer) end = dauer
+                }
             }
+            val ziel = zielId ?: fileId
 
             val ortung = ortungsSpalten
                 .mapNotNull { (name, idx) -> feld(idx).trim().takeIf { it.isNotEmpty() }?.let { name to it } }
                 .takeIf { it.isNotEmpty() }
                 ?.let { OrtungsDaten(it.toMap()) }
+            val zusatz = zusatzSpalten
+                .mapNotNull { (name, idx) -> feld(idx).trim().takeIf { it.isNotEmpty() }?.let { name to it } }
+                .toMap()
 
             val label = if (idxSpecies >= 0) {
                 feld(idxSpecies).trim().ifEmpty { "Unbekannt" }
             } else "Unbekannt"
 
-            // Art mit Konfidenz (z.B. Sittas BirdNET-Tabelle, AMSEL-Export): als Kandidat uebernehmen,
-            // Label im selben Format wie nach einem Scan ("Art (74%)")
             val konfidenz = if (idxKonf >= 0) parseFloat(feld(idxKonf))?.takeIf { it > 0f && it <= 1f } else null
-            val kandidat = if (konfidenz != null && label != "Unbekannt") {
+            val status = if (idxStatus >= 0) statusAus(feld(idxStatus)) else ZeilenStatus.OFFEN
+            val memoPfad = if (idxMemo >= 0) feld(idxMemo).trim() else ""
+            val notizen = buildList {
+                if (idxNotiz >= 0) feld(idxNotiz).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                if (memoPfad.isNotEmpty()) add("Sprach-Memo: $memoPfad")
+            }
+
+            // PIROL: Session-Memo als eigene Zeile, Art "Memo", ohne Konfidenz und Cluster.
+            // Das ist keine Erkennung: als Markierung mit Notiz uebernehmen, ohne Kandidat.
+            val istMemoZeile = istPirol && label == MEMO_ART && konfidenz == null && feld(idxCluster).isBlank()
+
+            // Art mit Konfidenz (z.B. Sittas BirdNET-Tabelle, AMSEL-Export, PIROL) oder mit
+            // Verifikationsstatus: als Kandidat uebernehmen, der den Status traegt.
+            val kandidat = if (!istMemoZeile && label != "Unbekannt" && (konfidenz != null || status != ZeilenStatus.OFFEN)) {
                 val wissenschaftlich = (if (idxSci >= 0) feld(idxSci).trim() else "").ifEmpty { label.substringBefore("_") }
                 val art = if (label.contains("_")) label else {
                     "${label}_${SpeciesRegistry.getSpecies(label)?.commonNames?.get("en") ?: label}"
@@ -168,42 +283,96 @@ object RavenSelectionImporter {
                 SpeciesCandidate(
                     species = art,
                     scientificName = wissenschaftlich,
-                    confidence = konfidenz,
+                    confidence = konfidenz ?: 0f,
+                    verified = status == ZeilenStatus.BESTAETIGT,
+                    // Korrigiert: die erkannte Art gilt als abgelehnt, die Korrektur als bestaetigt
+                    rejected = status == ZeilenStatus.ABGELEHNT || status == ZeilenStatus.KORRIGIERT,
+                    uncertain = status == ZeilenStatus.UNSICHER,
+                    verifiedBy = if (status == ZeilenStatus.BESTAETIGT) quelle else "",
+                    isManual = konfidenz == null,
                     modell = if (idxModell >= 0) feld(idxModell).trim() else ""
                 )
             } else null
 
+            // Korrigierte Art: Freitext (PIROL belegt den Landesnamen vor). Aufloesen als
+            // wissenschaftlicher Name oder Landesname; nicht aufloesbar -> Text bleibt stehen.
+            val korrekturText = if (status == ZeilenStatus.KORRIGIERT && idxKorrektur >= 0) feld(idxKorrektur).trim() else ""
+            val korrektur = if (korrekturText.isNotEmpty()) {
+                val info = SpeciesRegistry.findeNachName(korrekturText)
+                val wissenschaftlich = info?.scientificName?.replace('_', ' ') ?: ""
+                SpeciesCandidate(
+                    species = if (info != null) "${wissenschaftlich}_${info.commonNames["en"] ?: wissenschaftlich}" else korrekturText,
+                    scientificName = wissenschaftlich,
+                    confidence = 0f,
+                    verified = true,
+                    verifiedBy = quelle,
+                    isManual = true
+                )
+            } else null
+            // Korrigiert ohne Angabe der Art: die erkannte Art bleibt, als unklar markiert
+            val erkannt = if (status == ZeilenStatus.KORRIGIERT && korrektur == null) {
+                kandidat?.copy(rejected = false, uncertain = true)
+            } else kandidat
+
             annotationen.add(
                 Annotation(
-                    audioFileId  = zielId ?: fileId,
+                    audioFileId  = ziel,
                     startTimeSec = begin,
                     endTimeSec   = end,
                     lowFreqHz    = low,
                     highFreqHz   = high,
-                    label        = if (kandidat != null) "${kandidat.species} (${(kandidat.confidence * 100).toInt()}%)" else label,
-                    isBirdNetDetection = kandidat != null,
-                    candidates   = listOfNotNull(kandidat),
-                    ortung       = ortung
+                    label        = when {
+                        korrektur != null -> korrektur.species
+                        erkannt != null && konfidenz != null -> "${erkannt.species} (${(erkannt.confidence * 100).toInt()}%)"
+                        erkannt != null -> erkannt.species
+                        else -> label
+                    },
+                    isBirdNetDetection = erkannt != null && konfidenz != null,
+                    candidates   = listOfNotNull(erkannt, korrektur),
+                    notes        = notizen.joinToString("; "),
+                    ortung       = ortung,
+                    zusatz       = zusatz
                 )
             )
 
-            // Erste gueltige GPS-Zeile merken (lat != 0 UND lon != 0).
-            if (gpsMetadata == null && idxLat >= 0 && idxLon >= 0) {
+            // Position der Zeile (lat != 0 UND lon != 0): die erste gueltige insgesamt und je Datei
+            var zeilenGps: RecordingMetadata? = null
+            if (idxLat >= 0 && idxLon >= 0) {
                 val lat = parseDouble(feld(idxLat))
                 val lon = parseDouble(feld(idxLon))
                 if (lat != null && lon != null && lat != 0.0 && lon != 0.0) {
                     val alt = if (idxAlt >= 0) parseDouble(feld(idxAlt)) ?: 0.0 else 0.0
-                    gpsMetadata = RecordingMetadata(
-                        latitude  = lat,
-                        longitude = lon,
-                        altitude  = alt
-                    )
+                    zeilenGps = RecordingMetadata(latitude = lat, longitude = lon, altitude = alt)
+                    if (gpsMetadata == null) gpsMetadata = zeilenGps
                 }
+            }
+            // PIROL: Wanduhrzeit der Zeile minus Zeit in der Datei = Anfang der Datei (Lokalzeit)
+            val dateiAnfang = if (istPirol && idxZeit >= 0) {
+                try {
+                    OffsetDateTime.parse(feld(idxZeit).trim()).minusNanos((begin.toDouble() * 1e9).toLong())
+                } catch (_: Exception) { null }
+            } else null
+            val bisher = metaJeDatei[ziel]
+            if (zeilenGps != null || dateiAnfang != null || (istPirol && bisher == null)) {
+                val basis = bisher ?: RecordingMetadata(isPirolFile = istPirol)
+                metaJeDatei[ziel] = basis.copy(
+                    date = basis.date.ifEmpty { dateiAnfang?.format(DateTimeFormatter.ISO_LOCAL_DATE) ?: "" },
+                    time = basis.time.ifEmpty { dateiAnfang?.format(ZEIT_FORMAT) ?: "" },
+                    latitude  = if (basis.latitude == 0.0 && zeilenGps != null) zeilenGps.latitude else basis.latitude,
+                    longitude = if (basis.longitude == 0.0 && zeilenGps != null) zeilenGps.longitude else basis.longitude,
+                    altitude  = if (basis.altitude == 0.0 && zeilenGps != null) zeilenGps.altitude else basis.altitude
+                )
             }
         }
 
-        return RavenImportResult(annotationen, gpsMetadata, fehler, andereDatei)
+        return RavenImportResult(annotationen, gpsMetadata, fehler, andereDatei, metaJeDatei, istPirol)
     }
+
+    private val ZEIT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+    /** Dateiname ohne Ordner, klein geschrieben (Vergleich mit den geladenen Dateien). */
+    private fun dateiname(zelle: String): String =
+        zelle.trim().substringAfterLast('/').substringAfterLast('\\').lowercase()
 
     /**
      * Laesst Annotationen weg, die es schon gibt: gleiche Datei, gleiche Zeit und Frequenz (auf 1 ms

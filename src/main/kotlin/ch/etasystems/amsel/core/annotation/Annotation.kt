@@ -32,9 +32,26 @@ data class Annotation(
     /** Akustische Messwerte (Peak, Bandbreite, SNR). Default = nicht berechnet. */
     val metrics: AnnotationMetrics = AnnotationMetrics(),
     /** Ortung und Zusatzangaben aus einer Sitta-Tabelle. null = nicht vorhanden. */
-    val ortung: OrtungsDaten? = null
+    val ortung: OrtungsDaten? = null,
+    /**
+     * Zusatzspalten aus einer importierten PIROL-Tabelle (Wanduhrzeit, Position, Cluster,
+     * Fensterzahl, Zweitmodell, Memo, Session-Bemerkung), als Text unter dem Spaltennamen der
+     * Tabelle, unveraendert. Leer = keine.
+     */
+    val zusatz: Map<String, String> = emptyMap()
 ) {
     val durationSec: Float get() = endTimeSec - startTimeSec
+
+    /** Kurzfassung der PIROL-Zusatzangaben fuer die Annotationsliste; leer wenn keine vorhanden. */
+    fun zusatzZeile(): String = buildList {
+        // "2026-11-24T06:00:55+01:00" -> "06:00:55"
+        zusatz["Begin Date Time"]?.substringAfter('T', "")?.take(8)?.takeIf { it.length == 8 }?.let { add(it) }
+        val lat = zusatz["Lat"]
+        val lon = zusatz["Lon"]
+        if (lat != null && lon != null) add("$lat / $lon")
+        zusatz["Windows"]?.toIntOrNull()?.takeIf { it > 1 }?.let { add("$it Fenster") }
+        zusatz["Second Status"]?.let { add("Zweitmodell: $it") }
+    }.joinToString("  ")
     val freqRangeHz: Float get() = highFreqHz - lowFreqHz
 
     /** Mindestens ein Kandidat wurde verifiziert */
