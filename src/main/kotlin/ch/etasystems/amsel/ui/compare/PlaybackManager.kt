@@ -9,6 +9,7 @@ import ch.etasystems.amsel.core.filter.FilterConfig
 import ch.etasystems.amsel.core.model.VolumePoint
 import ch.etasystems.amsel.core.model.gainAtTime
 import ch.etasystems.amsel.core.model.gainDbToLinear
+import ch.etasystems.amsel.core.model.verstaerkungLinear
 import ch.etasystems.amsel.data.reference.ReferenceDownloader
 import ch.etasystems.amsel.data.reference.ReferenceLibrary
 import kotlinx.coroutines.*
@@ -151,7 +152,8 @@ class PlaybackManager(
         viewEndSec: Float,
         volumeEnvelope: List<VolumePoint>,
         volumeEnvelopeActive: Boolean,
-        totalDurationSec: Float
+        totalDurationSec: Float,
+        volumeBaseGainDb: Float = 0f
     ) {
         // Pause/Resume: egal ob gross oder klein
         if (audioPlayer.state.value == AudioPlayer.PlaybackState.PAUSED) {
@@ -203,13 +205,12 @@ class PlaybackManager(
                 }
 
                 // Volume Envelope auf Playback-Samples anwenden
-                val finalSegment = if (volumeEnvelopeActive && volumeEnvelope.isNotEmpty()) {
+                val finalSegment = if (volumeEnvelopeActive && (volumeEnvelope.isNotEmpty() || volumeBaseGainDb != 0f)) {
                     val samples = playSegment.samples.copyOf()
                     val sr = playSegment.sampleRate
                     for (i in samples.indices) {
                         val timeSec = viewStartSec + i.toFloat() / sr
-                        val gainDb = volumeEnvelope.gainAtTime(timeSec)
-                        samples[i] *= gainDbToLinear(gainDb)
+                        samples[i] *= volumeEnvelope.verstaerkungLinear(timeSec, volumeBaseGainDb)
                     }
                     AudioSegment(samples, sr)
                 } else playSegment

@@ -429,7 +429,7 @@ fun ZoomedCanvas(
             }
             .pointerInput(volumeEditMode) {
                 if (!volumeEditMode) return@pointerInput
-                val DB_MIN = -60f; val DB_MAX = 6f; val DB_RANGE = DB_MAX - DB_MIN
+                val DB_MIN = -60f; val DB_MAX = 0f; val DB_RANGE = DB_MAX - DB_MIN
                 val HIT_R = 14f
                 var volDragIdx = -1
 
@@ -584,8 +584,8 @@ fun ZoomedCanvas(
             // Verstaerkung, nicht die Frequenz) und der Wert des gewaehlten Punkts
             if (volumeEditMode) {
                 val stil = androidx.compose.ui.text.TextStyle(color = Color(0xFF4FC3F7), fontSize = 10.sp)
-                for (db in listOf(6, 0, -10, -20, -30, -40, -50, -60)) {
-                    val y = plotHeight * (1f - (db + 60f) / 66f)
+                for (db in listOf(0, -10, -20, -30, -40, -50, -60)) {
+                    val y = plotHeight * (1f - (db + 60f) / 60f)
                     drawLine(
                         Color(0x304FC3F7), Offset(axisLeft, y), Offset(axisLeft + plotWidth, y),
                         strokeWidth = if (db == 0) 1.5f else 0.5f
@@ -603,7 +603,7 @@ fun ZoomedCanvas(
                     val dauer = viewEndSec - viewStartSec
                     if (dauer > 0f) {
                         val px = axisLeft + ((punkt.timeSec - viewStartSec) / dauer) * plotWidth
-                        val py = plotHeight * (1f - (punkt.gainDb + 60f) / 66f)
+                        val py = plotHeight * (1f - (punkt.gainDb.coerceIn(-60f, 0f) + 60f) / 60f)
                         val wert = (if (punkt.gainDb > 0f) "+" else "") + "${punkt.gainDb.toInt()} dB"
                         val text = textMeasurer.measure(
                             wert, androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 11.sp)

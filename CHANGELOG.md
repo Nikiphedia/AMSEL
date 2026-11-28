@@ -7,7 +7,8 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 ### Neue Funktionen
 - **Import-Dialog mit Pfadeingabe:** Pfad einer Datei oder eines Ordners eintippen oder einfuegen wie im Explorer; der Dialog zeigt vor dem Laden, was erkannt wurde
 - **Import in Modulen:** Audiodatei, Ordner mit Aufnahmen und Tabellen, PIROL-Session (Ordner oder ZIP), AMSEL-Projekt, Raven-Tabelle, GPX, Sonogramm-Bild. Ordner, ZIP, Tabellen und Projekte lassen sich auch ins Fenster ziehen
-- **Lautstaerke-Kurve:** dB-Skala im Sonogramm und Wert am gewaehlten Punkt; Leiste mit Punktzahl, Bedienhinweis, "Zuruecksetzen" und "Aus"
+- **Lautstaerke:** Regler "Grundverstaerkung" (0 bis +40 dB, ganze Aufnahme) in der Leiste des Lautstaerke-Modus; die Kurve senkt davon ab (0 bis -60 dB, vorher -60 bis +6 dB). dB-Skala im Sonogramm und Wert am gewaehlten Punkt; "Zuruecksetzen" und "Aus". Aeltere Projekte: Punkte ueber 0 dB werden auf 0 dB begrenzt
+- Import-Dialog: eine im Explorer kopierte Datei oder ein kopierter Ordner laesst sich mit Strg+V oder "Einfuegen" ins Pfadfeld setzen
 - **Raven-Tabellen aus PIROL** (Android-App) kommen ohne Verlust an: Erkennungen gehen in die richtige Datei einer Session mit mehreren Segmenten, der Verifikationsstatus aus dem Feld (bestaetigt, unsicher, abgelehnt, korrigiert) wird uebernommen, Position (`Lat`/`Lon`), Datum und Startzeit je Datei werden gesetzt, Sprach-Memos stehen als Notiz, Stueckzahl, Atlascode und Bemerkung (ab PIROL 0.1.5) werden uebernommen, von Hand eingetragene Beobachtungen kommen ohne Schein-Konfidenz an, die uebrigen Spalten bleiben an der Annotation und im Raven-Export erhalten
 - Raven-Import liest die Spalten `Status` und `Notes` auch aus AMSEL-eigenen Tabellen
 - Artnamen: alte und aktuelle wissenschaftliche Namen derselben Art werden ueber eine Alias-Liste gefunden

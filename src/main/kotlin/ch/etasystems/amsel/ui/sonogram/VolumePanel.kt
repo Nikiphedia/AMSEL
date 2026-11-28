@@ -20,7 +20,7 @@ import ch.etasystems.amsel.core.model.VolumePoint
 import ch.etasystems.amsel.core.model.gainAtTime
 
 private const val DB_MIN = -60f
-private const val DB_MAX = 6f
+private const val DB_MAX = 0f
 private const val DB_RANGE = DB_MAX - DB_MIN
 private const val POINT_RADIUS = 6f
 private const val HIT_RADIUS = 14f
@@ -53,7 +53,7 @@ fun VolumePanel(
                 modifier = Modifier.width(28.dp).fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                for (label in listOf("+6", "0", "-20", "-40", "-\u221E")) {
+                for (label in listOf("0", "-20", "-40", "-\u221E")) {
                     Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                         color = Color(0x80FFFFFF))
                 }
@@ -110,7 +110,7 @@ fun VolumePanel(
                 drawRect(Color(0xFF1A1A2E))
 
                 // Horizontale Rasterlinien alle 10 dB
-                for (db in listOf(-60, -50, -40, -30, -20, -10, 0, 6)) {
+                for (db in listOf(-60, -50, -40, -30, -20, -10, 0)) {
                     val y = dbToY(db.toFloat(), h)
                     val color = if (db == 0) ZERO_LINE_COLOR else GRID_COLOR
                     val effect = if (db == 0) null else PathEffect.dashPathEffect(floatArrayOf(4f, 4f))

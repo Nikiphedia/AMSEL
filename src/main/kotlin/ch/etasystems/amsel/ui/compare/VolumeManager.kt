@@ -1,5 +1,6 @@
 package ch.etasystems.amsel.ui.compare
 
+import ch.etasystems.amsel.core.model.GRUNDVERSTAERKUNG_MAX_DB
 import ch.etasystems.amsel.core.model.VolumePoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -8,7 +9,8 @@ import kotlinx.coroutines.flow.update
 import kotlin.math.roundToInt
 
 /**
- * Verwaltet die Lautstaerke-Automation (Volume Envelope / Breakpoint-Automation).
+ * Verwaltet die Lautstaerke: Grundverstaerkung (0..+40 dB, ganze Aufnahme) und die
+ * Kurve aus Breakpoints, die davon absenkt (-60..0 dB).
  * Isolierter Manager ohne Abhaengigkeiten zu anderen Managern.
  */
 class VolumeManager(
@@ -19,18 +21,31 @@ class VolumeManager(
     data class State(
         val volumeEnvelope: List<VolumePoint> = emptyList(),
         val volumeEnvelopeActive: Boolean = false,
-        val selectedVolumeIndex: Int = -1
+        val selectedVolumeIndex: Int = -1,
+        /** Grundverstaerkung in dB (0..+40) */
+        val baseGainDb: Float = 0f
     )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    /** Absenkung auf 1-dB-Raster, nie ueber 0 dB (die Kurve ist subtraktiv). */
+    private fun absenkung(gainDb: Float): Float = gainDb.roundToInt().toFloat().coerceIn(-60f, 0f)
+
+    /** Grundverstaerkung setzen (1-dB-Raster, 0..+40 dB). */
+    fun setBaseGain(gainDb: Float) {
+        val neu = gainDb.roundToInt().toFloat().coerceIn(0f, GRUNDVERSTAERKUNG_MAX_DB)
+        if (neu == _state.value.baseGainDb) return
+        _state.update { it.copy(baseGainDb = neu) }
+        onEnvelopeModified()
+        onStateChanged()
+    }
+
     /** Punkt hinzufuegen (automatisch nach Zeit sortiert). */
     fun addVolumePoint(timeSec: Float, gainDb: Float) {
         val snappedTime = (timeSec / 0.025f).roundToInt() * 0.025f  // 25ms Raster
-        val snappedGain = gainDb.roundToInt().toFloat().coerceIn(-60f, 6f)  // 1dB Raster
         _state.update { state ->
-            val points = (state.volumeEnvelope + VolumePoint(snappedTime, snappedGain))
+            val points = (state.volumeEnvelope + VolumePoint(snappedTime, absenkung(gainDb)))
                 .sortedBy { it.timeSec }
             state.copy(volumeEnvelope = points, volumeEnvelopeActive = true)
         }
@@ -44,8 +59,7 @@ class VolumeManager(
             val points = state.volumeEnvelope.toMutableList()
             if (index in points.indices) {
                 val snappedTime = (timeSec / 0.025f).roundToInt() * 0.025f
-                val snappedGain = gainDb.roundToInt().toFloat().coerceIn(-60f, 6f)
-                points[index] = VolumePoint(snappedTime, snappedGain)
+                points[index] = VolumePoint(snappedTime, absenkung(gainDb))
                 points.sortBy { it.timeSec }
             }
             state.copy(volumeEnvelope = points)
@@ -54,24 +68,21 @@ class VolumeManager(
         onStateChanged()
     }
 
-    /** Punkt loeschen. */
+    /** Punkt loeschen. Der Modus bleibt an (die Grundverstaerkung gilt weiter). */
     fun removeVolumePoint(index: Int) {
         _state.update { state ->
             val points = state.volumeEnvelope.toMutableList()
             if (index in points.indices) points.removeAt(index)
-            state.copy(
-                volumeEnvelope = points,
-                volumeEnvelopeActive = state.volumeEnvelopeActive && points.isNotEmpty()
-            )
+            state.copy(volumeEnvelope = points)
         }
         // Wie beim Setzen und Verschieben: Bild und Wiedergabe muessen die neue Kurve bekommen
         onEnvelopeModified()
         onStateChanged()
     }
 
-    /** Alle Punkte loeschen. */
+    /** Zuruecksetzen: alle Punkte loeschen, Grundverstaerkung auf 0 dB. Der Modus bleibt an. */
     fun clearVolumeEnvelope() {
-        _state.update { it.copy(volumeEnvelope = emptyList(), volumeEnvelopeActive = false, selectedVolumeIndex = -1) }
+        _state.update { it.copy(volumeEnvelope = emptyList(), selectedVolumeIndex = -1, baseGainDb = 0f) }
         onEnvelopeModified()
         onStateChanged()
     }
@@ -81,16 +92,26 @@ class VolumeManager(
         _state.update { it.copy(selectedVolumeIndex = index) }
     }
 
-    /** Envelope ein-/ausschalten (ohne Punkte zu loeschen). */
+    /** Lautstaerke ein-/ausschalten (ohne Punkte oder Grundverstaerkung zu loeschen). */
     fun toggleVolumeEnvelope() {
         _state.update { it.copy(volumeEnvelopeActive = !it.volumeEnvelopeActive) }
         onEnvelopeModified()
         onStateChanged()
     }
 
-    /** State aus Projektdatei wiederherstellen. */
-    fun restoreFromProject(envelope: List<VolumePoint>, active: Boolean) {
-        _state.update { it.copy(volumeEnvelope = envelope, volumeEnvelopeActive = active, selectedVolumeIndex = -1) }
+    /**
+     * State aus Projektdatei wiederherstellen. Aeltere Projekte konnten Punkte bis +6 dB
+     * enthalten; sie werden auf 0 dB begrenzt.
+     */
+    fun restoreFromProject(envelope: List<VolumePoint>, active: Boolean, baseGainDb: Float = 0f) {
+        _state.update {
+            it.copy(
+                volumeEnvelope = envelope.map { p -> p.copy(gainDb = p.gainDb.coerceAtMost(0f)) },
+                volumeEnvelopeActive = active,
+                selectedVolumeIndex = -1,
+                baseGainDb = baseGainDb.coerceIn(0f, GRUNDVERSTAERKUNG_MAX_DB)
+            )
+        }
     }
 
     /** State zuruecksetzen. */

@@ -13,6 +13,7 @@ import ch.etasystems.amsel.core.filter.FilterConfig
 import ch.etasystems.amsel.core.model.VolumePoint
 import ch.etasystems.amsel.core.model.gainAtTime
 import ch.etasystems.amsel.core.model.gainDbToLinear
+import ch.etasystems.amsel.core.model.verstaerkungLinear
 import ch.etasystems.amsel.core.similarity.SimilarityEngine
 import ch.etasystems.amsel.core.similarity.SimilarityMetric
 import ch.etasystems.amsel.core.spectrogram.MelFilterbank
@@ -41,6 +42,7 @@ data class ClassificationAudioProvider(
     val pcmCache: () -> PcmCacheFile?,
     val volumeEnvelope: () -> List<VolumePoint>,
     val volumeEnvelopeActive: () -> Boolean,
+    val volumeBaseGainDb: () -> Float = { 0f },
     val filterConfig: () -> FilterConfig,
     val maxFreqHz: () -> Float,
     val totalDurationSec: () -> Float,
@@ -741,7 +743,8 @@ class ClassificationManager(
         val lesenMs = PerformanceLog.msSeit(startNano)
         val sr = audioSeg.sampleRate
         // Nur klonen wenn in-place Modifikation noetig
-        val needsVolumeEnvelope = audioData.volumeEnvelopeActive() && audioData.volumeEnvelope().isNotEmpty()
+        val grundDb = audioData.volumeBaseGainDb()
+        val needsVolumeEnvelope = audioData.volumeEnvelopeActive() && (audioData.volumeEnvelope().isNotEmpty() || grundDb != 0f)
         val needsFilter = useFiltered
         var samples = if (needsVolumeEnvelope || needsFilter) {
             audioSeg.samples.clone()
@@ -754,7 +757,7 @@ class ClassificationManager(
         if (needsVolumeEnvelope) {
             for (i in samples.indices) {
                 val timeSec = startSec + i.toFloat() / sr
-                samples[i] *= gainDbToLinear(volumeEnvelope.gainAtTime(timeSec))
+                samples[i] *= volumeEnvelope.verstaerkungLinear(timeSec, grundDb)
             }
         }
 

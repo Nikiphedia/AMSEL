@@ -25,6 +25,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -34,8 +36,27 @@ import ch.etasystems.amsel.core.importer.ImportRegister
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
 import java.io.File
 import javax.swing.JFileChooser
+
+/**
+ * Pfad aus der Zwischenablage: eine im Explorer kopierte Datei oder ein kopierter Ordner
+ * (Dateiliste, die erste zaehlt) oder kopierter Text (erste nicht leere Zeile).
+ */
+private fun pfadAusZwischenablage(): String? = try {
+    val ablage = Toolkit.getDefaultToolkit().systemClipboard
+    when {
+        ablage.isDataFlavorAvailable(DataFlavor.javaFileListFlavor) ->
+            (ablage.getData(DataFlavor.javaFileListFlavor) as? List<*>)?.firstOrNull()?.let { (it as? File)?.path }
+        ablage.isDataFlavorAvailable(DataFlavor.stringFlavor) ->
+            (ablage.getData(DataFlavor.stringFlavor) as? String)?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+        else -> null
+    }
+} catch (e: Exception) {
+    null   // Zwischenablage gerade von einem anderen Programm belegt
+}
 
 /**
  * Import-Dialog: Der Pfad einer Datei oder eines Ordners wird eingetippt oder eingefuegt
@@ -104,13 +125,21 @@ internal fun ImportPfadDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().focusRequester(fokus).onPreviewKeyEvent { e ->
                         val p = plan
+                        val einfuegen = e.type == KeyEventType.KeyDown &&
+                            ((e.key == Key.V && e.isCtrlPressed) || (e.key == Key.Insert && e.isShiftPressed))
                         if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && p != null) {
                             onImport(p)
+                            true
+                        } else if (einfuegen) {
+                            // Selbst einfuegen: eine im Explorer kopierte Datei liegt nicht als Text
+                            // in der Zwischenablage, das Textfeld allein wuerde nichts einfuegen
+                            pfadAusZwischenablage()?.let { eingabe = it }
                             true
                         } else false
                     }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pfadAusZwischenablage()?.let { eingabe = it } }) { Text("Einfuegen") }
                     OutlinedButton(onClick = { durchsuchen(ordner = false) }) { Text("Datei...") }
                     OutlinedButton(onClick = { durchsuchen(ordner = true) }) { Text("Ordner...") }
                 }

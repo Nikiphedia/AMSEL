@@ -123,6 +123,7 @@ data class CompareUiState(
     // Lautstaerke-Automation (Volume Envelope)
     val volumeEnvelope: List<VolumePoint> = emptyList(),  // Breakpoints, sortiert nach Zeit
     val volumeEnvelopeActive: Boolean = false,            // Envelope aktiv
+    val volumeBaseGainDb: Float = 0f,                     // Grundverstaerkung 0..+40 dB
     val selectedVolumeIndex: Int = -1,                    // Selektierter Punkt (-1 = keiner)
     val displayFreqZoom: Float = 1.0f,  // Frequenz-Zoom: 1.0 = normal, 2.0 = doppelt (halber Bereich)
     val useLogFreqAxis: Boolean = false, // Frequenzachse: false = linear (Hz), true = logarithmisch (Mel-Bins direkt)
@@ -243,7 +244,8 @@ class CompareViewModel {
             audioSegment = { _uiState.value.audioSegment },
             pcmCache = { _uiState.value.pcmCache },
             volumeEnvelope = { _uiState.value.volumeEnvelope },
-            volumeEnvelopeActive = { _uiState.value.volumeEnvelopeActive }
+            volumeEnvelopeActive = { _uiState.value.volumeEnvelopeActive },
+            volumeBaseGainDb = { _uiState.value.volumeBaseGainDb }
         ),
         onStatusUpdate = { statusText, sidebarStatus ->
             _localState.update {
@@ -287,6 +289,7 @@ class CompareViewModel {
             pcmCache = { _uiState.value.pcmCache },
             volumeEnvelope = { _uiState.value.volumeEnvelope },
             volumeEnvelopeActive = { _uiState.value.volumeEnvelopeActive },
+            volumeBaseGainDb = { _uiState.value.volumeBaseGainDb },
             filterConfig = { _uiState.value.filterConfig },
             maxFreqHz = { spectrogramManager.maxFreqHz },
             totalDurationSec = { _uiState.value.totalDurationSec },
@@ -422,6 +425,7 @@ class CompareViewModel {
                     // Volume (3 Felder)
                     volumeEnvelope = volume.volumeEnvelope,
                     volumeEnvelopeActive = volume.volumeEnvelopeActive,
+                    volumeBaseGainDb = volume.baseGainDb,
                     selectedVolumeIndex = volume.selectedVolumeIndex,
                     // Playback (8 Felder)
                     isPlaying = playback.isPlaying,
@@ -638,6 +642,7 @@ class CompareViewModel {
             annotations = annotationManager.state.value.annotations,  // ALLE Annotations (nicht gefiltert)
             volumeEnvelope = state.volumeEnvelope,
             volumeEnvelopeActive = state.volumeEnvelopeActive,
+            volumeBaseGainDb = state.volumeBaseGainDb,
             filterPreset = if (state.filterConfig != FilterConfig()) FilterPreset.fromFilterConfig("project", state.filterConfig) else null,
             auditLog = proj.auditLog,
             displayDbRange = state.displayDbRange,
@@ -706,7 +711,7 @@ class CompareViewModel {
                 }
 
                 // Volume wiederherstellen
-                volumeManager.restoreFromProject(project.volumeEnvelope, project.volumeEnvelopeActive)
+                volumeManager.restoreFromProject(project.volumeEnvelope, project.volumeEnvelopeActive, project.volumeBaseGainDb)
 
                 // Filter/Display wiederherstellen
                 val restoredFilter = project.filterPreset?.toFilterConfig() ?: FilterConfig()
@@ -1269,7 +1274,8 @@ class CompareViewModel {
             viewEndSec = state.viewEndSec,
             volumeEnvelope = state.volumeEnvelope,
             volumeEnvelopeActive = state.volumeEnvelopeActive,
-            totalDurationSec = state.totalDurationSec
+            totalDurationSec = state.totalDurationSec,
+            volumeBaseGainDb = state.volumeBaseGainDb
         )
     }
 
@@ -1292,7 +1298,8 @@ class CompareViewModel {
             viewEndSec = state.viewEndSec,
             volumeEnvelope = state.volumeEnvelope,
             volumeEnvelopeActive = state.volumeEnvelopeActive,
-            totalDurationSec = state.totalDurationSec
+            totalDurationSec = state.totalDurationSec,
+            volumeBaseGainDb = state.volumeBaseGainDb
         )
     }
 
@@ -1812,6 +1819,7 @@ class CompareViewModel {
     fun clearVolumeEnvelope() = volumeManager.clearVolumeEnvelope()
     fun selectVolumePoint(index: Int) = volumeManager.selectVolumePoint(index)
     fun toggleVolumeEnvelope() = volumeManager.toggleVolumeEnvelope()
+    fun setVolumeBaseGain(gainDb: Float) = volumeManager.setBaseGain(gainDb)
 
     // ====================================================================
     // Gummiband-Auswahl aus Overview — delegiert an AnnotationManager

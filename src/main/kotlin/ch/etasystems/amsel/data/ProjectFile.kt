@@ -82,6 +82,8 @@ data class AmselProject(
     val annotations: List<Annotation> = emptyList(),
     val volumeEnvelope: List<VolumePoint> = emptyList(),
     val volumeEnvelopeActive: Boolean = false,
+    /** Grundverstaerkung in dB (0..+40), gilt fuer die ganze Aufnahme; die Kurve senkt davon ab. */
+    val volumeBaseGainDb: Float = 0f,
     val filterPreset: FilterPreset? = null,
     val auditLog: List<AuditEntry> = emptyList(),
     // Anzeige-Einstellungen (global, nicht pro Audio-Datei)

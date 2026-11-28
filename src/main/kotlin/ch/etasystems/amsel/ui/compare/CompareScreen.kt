@@ -679,22 +679,38 @@ fun CompareScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val anzahl = uiState.volumeEnvelope.size
-                Text(
-                    "Lautstaerke-Kurve: " + when (anzahl) {
-                        0 -> "noch kein Punkt"
-                        1 -> "1 Punkt (gilt fuer die ganze Aufnahme)"
-                        else -> "$anzahl Punkte"
-                    },
-                    style = MaterialTheme.typography.labelMedium
+                val grundDb = uiState.volumeBaseGainDb
+                // Grundverstaerkung: hebt die ganze Aufnahme an; die Kurve senkt davon ab
+                Text("Grundverstaerkung", style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = grundDb,
+                    onValueChange = { viewModel.setVolumeBaseGain(it) },
+                    valueRange = 0f..ch.etasystems.amsel.core.model.GRUNDVERSTAERKUNG_MAX_DB,
+                    modifier = Modifier.width(260.dp).padding(horizontal = 8.dp)
                 )
-                Spacer(Modifier.width(16.dp))
                 Text(
-                    "Klick ins Sonogramm setzt einen Punkt, Ziehen verschiebt ihn, Entf loescht den gewaehlten. Skala rechts im Bild.",
+                    "+${grundDb.toInt()} dB",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.width(48.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "Kurve (senkt ab): " + when (anzahl) {
+                        0 -> "kein Punkt"
+                        1 -> "1 Punkt (ganze Aufnahme)"
+                        else -> "$anzahl Punkte"
+                    } + ". Klick ins Sonogramm setzt einen Punkt, Ziehen verschiebt, Entf loescht.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = { viewModel.clearVolumeEnvelope() }, enabled = anzahl > 0) { Text("Zuruecksetzen") }
+                TextButton(
+                    onClick = { viewModel.clearVolumeEnvelope() },
+                    enabled = anzahl > 0 || grundDb != 0f
+                ) { Text("Zuruecksetzen") }
                 TextButton(onClick = { viewModel.toggleVolumeEnvelope() }) { Text("Aus") }
             }
         }

@@ -17,7 +17,8 @@ data class AuditEntry(
 /**
  * Breakpoint in der Lautstaerke-Automation.
  * @param timeSec Zeitposition in Sekunden
- * @param gainDb Gain in dB (-60..+6, Float.NEGATIVE_INFINITY = Stille)
+ * @param gainDb Absenkung in dB (-60..0, -60 = Stille). Die Kurve senkt nur ab;
+ *   angehoben wird mit der Grundverstaerkung (0..+40 dB, gilt fuer die ganze Aufnahme).
  */
 @Serializable
 data class VolumePoint(val timeSec: Float, val gainDb: Float)
@@ -40,6 +41,22 @@ fun List<VolumePoint>.gainAtTime(timeSec: Float): Float {
         }
     }
     return last().gainDb
+}
+
+/** Hoechste Grundverstaerkung in dB. */
+const val GRUNDVERSTAERKUNG_MAX_DB = 40f
+
+/** Absenkung der Kurve an einer Stelle in dB (nie ueber 0: die Kurve ist subtraktiv). */
+fun List<VolumePoint>.absenkungDb(timeSec: Float): Float = gainAtTime(timeSec).coerceAtMost(0f)
+
+/** Verstaerkung in dB an einer Stelle: Grundverstaerkung plus Absenkung der Kurve. */
+fun List<VolumePoint>.verstaerkungDb(timeSec: Float, grundDb: Float): Float = grundDb + absenkungDb(timeSec)
+
+/** Dasselbe als Faktor fuer Samples. Kurve ganz unten (-60 dB) = Stille, auch mit Grundverstaerkung. */
+fun List<VolumePoint>.verstaerkungLinear(timeSec: Float, grundDb: Float): Float {
+    val absenkung = absenkungDb(timeSec)
+    if (absenkung <= -60f || absenkung.isInfinite()) return 0f
+    return 10f.pow((grundDb + absenkung) / 20f)
 }
 
 /** Gain in dB → linearer Amplituden-Faktor. Unter -60 dB = Stille. */
