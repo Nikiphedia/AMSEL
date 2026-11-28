@@ -80,6 +80,9 @@ fun CompareScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     // Startordner fuer "Datei..." im Dialog: bei "Oeffnen" der Projektordner, sonst der Import-Ordner
     var importAusProjektOrdner by remember { mutableStateOf(false) }
+    // Pfad, den der Dateidialog geliefert hat und den AMSEL nicht laden kann (fuer die Meldung)
+    var importEingabe by remember { mutableStateOf("") }
+
     var pendingMetadataFileId by remember { mutableStateOf<String?>(null) }
     var pendingMetadataFileName by remember { mutableStateOf("") }
     var showZeitstempelDialog by remember { mutableStateOf(false) }
@@ -201,6 +204,46 @@ fun CompareScreen(
         return
     }
 
+    fun fuehreImportAus(plan: ch.etasystems.amsel.core.importer.ImportPlan) {
+        // Einzelne Audiodatei: danach wie bisher nach Datum und Uhrzeit fragen
+        val einzeln = plan.schritte.singleOrNull() as? ch.etasystems.amsel.core.importer.ImportSchritt.AudioLaden
+        if (einzeln != null) pendingMetadataFileName = einzeln.datei.name
+        viewModel.importiere(plan)
+    }
+
+    /**
+     * Oeffnen und Importieren: der Dateidialog von Windows, mehrere Dateien waehlbar. Der Pfad
+     * laesst sich dort eintippen oder einfuegen. Was gewaehlt wurde, erkennt das Import-Register;
+     * nur wenn AMSEL eine Datei nicht laden kann, erscheint der Dialog mit der Meldung dazu.
+     */
+    fun oeffneDateidialog(projektOrdner: Boolean) {
+        val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Oeffnen / Importieren", java.awt.FileDialog.LOAD)
+        dialog.isMultipleMode = true
+        (if (projektOrdner) savedSettings.projectDir else savedSettings.audioImportDir)
+            .takeIf { it.isNotBlank() && File(it).isDirectory }?.let { dialog.directory = it }
+        dialog.isVisible = true
+        val dateien = dialog.files.orEmpty().sortedBy { it.name.lowercase() }
+        if (dateien.isEmpty()) return
+        val plaene = dateien.map { it to ch.etasystems.amsel.core.importer.ImportRegister.plane(it) }
+        val unbekannt = plaene.firstOrNull { it.second == null }
+        if (unbekannt != null) {
+            importAusProjektOrdner = projektOrdner
+            importEingabe = unbekannt.first.path
+            showImportDialog = true
+            return
+        }
+        val alle = plaene.mapNotNull { it.second }
+        fuehreImportAus(
+            if (alle.size == 1) alle[0]
+            else ch.etasystems.amsel.core.importer.ImportPlan(
+                modul = "Mehrere Dateien",
+                beschreibung = "${alle.size} Dateien",
+                schritte = alle.flatMap { it.schritte },
+                hinweise = alle.flatMap { it.hinweise }
+            )
+        )
+    }
+
     // Dialog: Importieren (Datei, Ordner, PIROL-Session, Tabelle, Projekt) mit Pfadeingabe
     if (showImportDialog) {
         ImportPfadDialog(
@@ -208,12 +251,10 @@ fun CompareScreen(
                 .takeIf { it.isNotBlank() }?.let { File(it) },
             onImport = { plan ->
                 showImportDialog = false
-                // Einzelne Audiodatei: danach wie bisher nach Datum und Uhrzeit fragen
-                val einzeln = plan.schritte.singleOrNull() as? ch.etasystems.amsel.core.importer.ImportSchritt.AudioLaden
-                if (einzeln != null) pendingMetadataFileName = einzeln.datei.name
-                viewModel.importiere(plan)
+                fuehreImportAus(plan)
             },
-            onDismiss = { showImportDialog = false }
+            onDismiss = { showImportDialog = false },
+            startEingabe = importEingabe
         )
     }
 
@@ -448,7 +489,7 @@ fun CompareScreen(
                 if (uiState.isPlaying || uiState.isPaused) formatPlaybackPosition(playbackPosition.value) else ""
             },
             filterPanelVisible = uiState.showFilterPanel,
-            onImport = { importAusProjektOrdner = false; showImportDialog = true },
+            onImport = { oeffneDateidialog(projektOrdner = false) },
             onClose = { viewModel.closeFile() },
             onToggleSelection = viewModel::toggleSelectionMode,
             onCreateAnnotation = viewModel::createAnnotationFromSelection,
@@ -528,9 +569,9 @@ fun CompareScreen(
             onBypassVolume = { viewModel.toggleVolumeEnvelope() },
             // Projekt
             onNewProject = { showNewProjectDialog = true },
-            // Oeffnen und Importieren sind derselbe Dialog: er erkennt selbst, was der Pfad ist
-            onOpenProject = { importAusProjektOrdner = true; showImportDialog = true },
-            onLoadProject = { importAusProjektOrdner = true; showImportDialog = true },
+            // Oeffnen und Importieren sind derselbe Dialog: AMSEL erkennt selbst, was gewaehlt wurde
+            onOpenProject = { oeffneDateidialog(projektOrdner = true) },
+            onLoadProject = { oeffneDateidialog(projektOrdner = true) },
             onSaveProject = {
                 if (uiState.projectFile != null) {
                     // Vorhandenes Projekt direkt speichern

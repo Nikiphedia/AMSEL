@@ -67,9 +67,10 @@ private fun pfadAusZwischenablage(): String? = try {
 internal fun ImportPfadDialog(
     startOrdner: File?,
     onImport: (ImportPlan) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    startEingabe: String = ""
 ) {
-    var eingabe by remember { mutableStateOf("") }
+    var eingabe by remember { mutableStateOf(startEingabe) }
     var plan by remember { mutableStateOf<ImportPlan?>(null) }
     var meldung by remember { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
