@@ -25,7 +25,9 @@ internal fun DragDropHandler(
     awtWindow: Window?,
     onImportAudioFiles: (List<File>) -> Unit,
     onImportCompare: (File) -> Unit,
-    onImportImage: (File) -> Unit
+    onImportImage: (File) -> Unit,
+    /** Alles andere (Ordner, ZIP, Tabelle, Projekt, GPX): geht an das Import-Register */
+    onImportAndere: (File) -> Unit = {}
 ) {
     DisposableEffect(awtWindow) {
         if (awtWindow == null) {
@@ -50,12 +52,14 @@ internal fun DragDropHandler(
 
                             val audioFiles = mutableListOf<File>()
                             var imageFile: File? = null
+                            val andere = mutableListOf<File>()
 
                             for (file in files) {
                                 val ext = file.extension.lowercase()
                                 when {
                                     ext in AUDIO_EXTENSIONS -> audioFiles.add(file)
                                     ext in setOf("png", "jpg", "jpeg") -> imageFile = imageFile ?: file
+                                    else -> andere.add(file)
                                 }
                             }
 
@@ -63,6 +67,8 @@ internal fun DragDropHandler(
                             if (audioFiles.isNotEmpty()) {
                                 onImportAudioFiles(audioFiles)
                             }
+
+                            andere.forEach { onImportAndere(it) }
 
                             // Bild importieren (erstes gefundenes)
                             if (imageFile != null) {

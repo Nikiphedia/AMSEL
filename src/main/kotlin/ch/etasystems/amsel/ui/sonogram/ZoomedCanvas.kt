@@ -580,6 +580,44 @@ fun ZoomedCanvas(
                 drawVolumeOverlay(volumePoints, axisLeft, plotWidth, plotHeight, viewStartSec, viewEndSec,
                     drawPoints = volumeEditMode, selectedIndex = currentSelectedVolIdx)
             }
+            // Lautstaerke-Modus: dB-Skala am rechten Rand (die Hoehe im Bild ist hier die
+            // Verstaerkung, nicht die Frequenz) und der Wert des gewaehlten Punkts
+            if (volumeEditMode) {
+                val stil = androidx.compose.ui.text.TextStyle(color = Color(0xFF4FC3F7), fontSize = 10.sp)
+                for (db in listOf(6, 0, -10, -20, -30, -40, -50, -60)) {
+                    val y = plotHeight * (1f - (db + 60f) / 66f)
+                    drawLine(
+                        Color(0x304FC3F7), Offset(axisLeft, y), Offset(axisLeft + plotWidth, y),
+                        strokeWidth = if (db == 0) 1.5f else 0.5f
+                    )
+                    val text = textMeasurer.measure(if (db > 0) "+$db dB" else "$db dB", stil)
+                    drawText(
+                        textLayoutResult = text,
+                        topLeft = Offset(
+                            axisLeft + plotWidth - text.size.width - 4f,
+                            (y - text.size.height / 2f).coerceIn(0f, plotHeight - text.size.height)
+                        )
+                    )
+                }
+                volumePoints.getOrNull(currentSelectedVolIdx)?.let { punkt ->
+                    val dauer = viewEndSec - viewStartSec
+                    if (dauer > 0f) {
+                        val px = axisLeft + ((punkt.timeSec - viewStartSec) / dauer) * plotWidth
+                        val py = plotHeight * (1f - (punkt.gainDb + 60f) / 66f)
+                        val wert = (if (punkt.gainDb > 0f) "+" else "") + "${punkt.gainDb.toInt()} dB"
+                        val text = textMeasurer.measure(
+                            wert, androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 11.sp)
+                        )
+                        val tx = (px + 10f).coerceAtMost(axisLeft + plotWidth - text.size.width - 60f)
+                        val ty = (py - text.size.height - 6f).coerceAtLeast(0f)
+                        drawRect(
+                            Color(0xCC000000), topLeft = Offset(tx - 3f, ty - 1f),
+                            size = androidx.compose.ui.geometry.Size(text.size.width + 6f, text.size.height + 2f)
+                        )
+                        drawText(textLayoutResult = text, topLeft = Offset(tx, ty))
+                    }
+                }
+            }
 
             // Playback-Position (rote vertikale Linie + Dreieck)
             val playbackPos = playbackPositionSec()

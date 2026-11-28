@@ -206,6 +206,8 @@ object RavenSelectionImporter {
         val fehler       = mutableListOf<String>()
         var gpsMetadata: RecordingMetadata? = null
         val metaJeDatei  = LinkedHashMap<String, RecordingMetadata>()
+        // Dateien, deren Anfangszeit aus einer Zeile auf voller Sekunde stammt
+        val anfangSicher = HashSet<String>()
         var andereDatei = 0
 
         for (zeilenIndex in 1 until zeilen.size) {
@@ -361,18 +363,23 @@ object RavenSelectionImporter {
                 }
             }
             // PIROL: Wanduhrzeit der Zeile minus Zeit in der Datei = Anfang der Datei (Lokalzeit)
-            val dateiAnfang = if (istPirol && idxZeit >= 0) {
+            // Bis PIROL 0.1.4 rechnet die Tabelle die Wanduhrzeit mit ganzen Sekunden (31.5 s ->
+            // +31 s), ab 0.1.5 genau. An der Zeile ist das nicht zu erkennen; bei einer Zeile auf
+            // voller Sekunde stimmen beide Rechnungen ueberein, sie gilt deshalb als sicher.
+            // Manuelle Eintraege tragen die Erfassungszeit, nicht die Zeit in der Aufnahme.
+            val aufVollerSekunde = begin == begin.toLong().toFloat()
+            val dateiAnfang = if (istPirol && idxZeit >= 0 && !manuell) {
                 try {
-                    // PIROL rechnet die Wanduhrzeit mit ganzen Sekunden (Nachkommastellen abgeschnitten)
-                    OffsetDateTime.parse(feld(idxZeit).trim()).minusSeconds(begin.toLong())
+                    OffsetDateTime.parse(feld(idxZeit).trim()).minusNanos((begin.toDouble() * 1e9).toLong())
                 } catch (_: Exception) { null }
             } else null
             val bisher = metaJeDatei[ziel]
+            val anfangErsetzen = dateiAnfang != null && aufVollerSekunde && anfangSicher.add(ziel)
             if (zeilenGps != null || dateiAnfang != null || (istPirol && bisher == null)) {
                 val basis = bisher ?: RecordingMetadata(isPirolFile = istPirol)
                 metaJeDatei[ziel] = basis.copy(
-                    date = basis.date.ifEmpty { dateiAnfang?.format(DateTimeFormatter.ISO_LOCAL_DATE) ?: "" },
-                    time = basis.time.ifEmpty { dateiAnfang?.format(ZEIT_FORMAT) ?: "" },
+                    date = if (anfangErsetzen || basis.date.isEmpty()) dateiAnfang?.format(DateTimeFormatter.ISO_LOCAL_DATE) ?: basis.date else basis.date,
+                    time = if (anfangErsetzen || basis.time.isEmpty()) dateiAnfang?.format(ZEIT_FORMAT) ?: basis.time else basis.time,
                     latitude  = if (basis.latitude == 0.0 && zeilenGps != null) zeilenGps.latitude else basis.latitude,
                     longitude = if (basis.longitude == 0.0 && zeilenGps != null) zeilenGps.longitude else basis.longitude,
                     altitude  = if (basis.altitude == 0.0 && zeilenGps != null) zeilenGps.altitude else basis.altitude

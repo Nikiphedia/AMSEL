@@ -671,15 +671,18 @@ class CompareViewModel {
 
     /** Laedt ein AMSEL-Projekt aus einer .amsel.json Datei. */
     fun loadProject(projectFile: File) {
-        scope.launch {
+        scope.launch { loadProjectSuspend(projectFile) }
+    }
+
+    private suspend fun loadProjectSuspend(projectFile: File) {
             try {
-                val project = projectManager.deserializeProject(projectFile) ?: return@launch
+                val project = projectManager.deserializeProject(projectFile) ?: return
 
                 // Alle Audio-Dateien laden
                 val audioRefs = project.audioFiles
                 if (audioRefs.isEmpty()) {
                     _localState.update { it.copy(statusText = "Projekt hat keine Audio-Dateien") }
-                    return@launch
+                    return
                 }
 
                 playbackManager.stopPlayback()
@@ -723,7 +726,6 @@ class CompareViewModel {
             } catch (e: Exception) {
                 _localState.update { it.copy(statusText = "Projekt-Fehler: ${e.message}") }
             }
-        }
     }
 
     // ====================================================================
@@ -822,6 +824,53 @@ class CompareViewModel {
         val newActive = audioManager.state.value.activeFile
         if (newActive != null) {
             switchAudioFile(newActive.fileId)
+        }
+    }
+
+    /**
+     * Fuehrt einen Import-Plan aus ([ch.etasystems.amsel.core.importer.ImportRegister]): die
+     * Schritte laufen der Reihe nach, damit z.B. eine Tabelle erst gelesen wird, wenn ihre
+     * Aufnahmen geladen sind. Ein Fehler in einem Schritt beendet den Import mit Meldung.
+     */
+    fun importiere(plan: ch.etasystems.amsel.core.importer.ImportPlan) {
+        playbackManager.stopPlayback()
+        scope.launch {
+            var aktuell = ""
+            try {
+                for (schritt in plan.schritte) {
+                    aktuell = schritt.datei.name
+                    when (schritt) {
+                        is ch.etasystems.amsel.core.importer.ImportSchritt.Entpacken -> {
+                            _localState.update { it.copy(isProcessing = true, sidebarStatus = "Entpacke ${schritt.datei.name}...") }
+                            withContext(Dispatchers.IO) {
+                                ch.etasystems.amsel.core.importer.ZipEntpacker.entpacke(schritt.datei, schritt.ziel)
+                            }
+                            _localState.update { it.copy(isProcessing = false, sidebarStatus = "") }
+                        }
+                        is ch.etasystems.amsel.core.importer.ImportSchritt.ProjektOeffnen -> loadProjectSuspend(schritt.datei)
+                        is ch.etasystems.amsel.core.importer.ImportSchritt.AudioLaden -> {
+                            val geladen = audioManager.state.value.loadedFiles.values
+                            // Schon geladen (z.B. ueber das Projekt der ersten Datei): nicht doppelt
+                            if (geladen.any { it.audioFile.absoluteFile == schritt.datei.absoluteFile }) continue
+                            // Liegt neben der ersten Datei schon ihr Projekt, wird es geoeffnet (wie importAudio)
+                            val vorhanden = if (geladen.isEmpty()) projectManager.vorhandenesProjektFuer(schritt.datei) else null
+                            if (vorhanden != null) loadProjectSuspend(vorhanden) else importAudioSuspend(schritt.datei)
+                        }
+                        is ch.etasystems.amsel.core.importer.ImportSchritt.BildLaden -> importSonogramImage(schritt.datei)
+                        is ch.etasystems.amsel.core.importer.ImportSchritt.RavenTabelle ->
+                            withContext(Dispatchers.IO) { importRavenSuspend(schritt.datei) }
+                        is ch.etasystems.amsel.core.importer.ImportSchritt.GpxTrack ->
+                            withContext(Dispatchers.IO) { importGpxSuspend(schritt.datei) }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn("Import fehlgeschlagen bei {}", aktuell, e)
+                _localState.update {
+                    it.copy(isProcessing = false, sidebarStatus = "", statusText = "Import (${plan.modul}): Fehler bei $aktuell: ${e.message}")
+                }
+            }
         }
     }
 
@@ -1044,22 +1093,25 @@ class CompareViewModel {
      * Laedt das Projektfile einmal, aktualisiert alle Eintraege, speichert einmal.
      */
     fun importGpxTrack(datei: java.io.File) {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO) { importGpxSuspend(datei) }
+    }
+
+    private suspend fun importGpxSuspend(datei: java.io.File) {
             val punkte = try {
                 ch.etasystems.amsel.core.export.GpxImporter.lesePunkte(datei)
             } catch (e: Exception) {
                 _localState.update { it.copy(statusText = "GPX-Lesefehler: ${e.message}") }
-                return@launch
+                return
             }
 
             if (punkte.isEmpty()) {
                 _localState.update { it.copy(statusText = "GPX-Datei enthaelt keine Trackpunkte") }
-                return@launch
+                return
             }
 
             val pf = projectManager.state.value.projectFile ?: run {
                 _localState.update { it.copy(statusText = "Kein Projekt geladen") }
-                return@launch
+                return
             }
 
             val loadedFiles = audioManager.state.value.loadedFiles
@@ -1067,7 +1119,7 @@ class CompareViewModel {
                 ProjectStore.load(pf).audioFiles.associateBy { it.id }
             } catch (e: Exception) {
                 _localState.update { it.copy(statusText = "Projektfehler: ${e.message}") }
-                return@launch
+                return
             }
 
             var gesetzt = 0
@@ -1102,14 +1154,13 @@ class CompareViewModel {
                     autoSaveProject()
                 } catch (e: Exception) {
                     _localState.update { it.copy(statusText = "Speicherfehler: ${e.message}") }
-                    return@launch
+                    return
                 }
             }
 
             _localState.update {
                 it.copy(statusText = "GPX-Import: GPS fuer $gesetzt von ${loadedFiles.size} Dateien gesetzt")
             }
-        }
     }
 
     /**
@@ -1119,10 +1170,13 @@ class CompareViewModel {
      * Uhrzeit des Dateianfangs werden als Aufnahme-Metadaten der jeweiligen Datei gesetzt.
      */
     fun importRavenSelections(datei: java.io.File) {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO) { importRavenSuspend(datei) }
+    }
+
+    private suspend fun importRavenSuspend(datei: java.io.File) {
             val aktiveId = audioManager.state.value.activeFileId ?: run {
                 _localState.update { it.copy(statusText = "Kein Audio geladen") }
-                return@launch
+                return
             }
 
             // Tabellen koennen mehrere Dateien abdecken: jede Zeile geht an ihre geladene Datei
@@ -1134,18 +1188,18 @@ class CompareViewModel {
                 ch.etasystems.amsel.core.export.RavenSelectionImporter.importiere(datei, aktiveId, geladen, dauer)
             } catch (e: Exception) {
                 _localState.update { it.copy(statusText = "Raven-Lesefehler: ${e.message}") }
-                return@launch
+                return
             }
 
             if (ergebnis.annotationen.isEmpty() && ergebnis.fehler.isNotEmpty()) {
                 _localState.update { it.copy(statusText = "Raven-Import: ${ergebnis.fehler.first()}") }
-                return@launch
+                return
             }
             if (ergebnis.annotationen.isEmpty() && ergebnis.andereDatei > 0) {
                 _localState.update {
                     it.copy(statusText = "Raven-Import: keine der ${ergebnis.andereDatei} Zeilen gehoert zu einer geladenen Datei")
                 }
-                return@launch
+                return
             }
 
             // Schon vorhandene Zeilen (erneuter Import derselben Tabelle) nicht doppelt anlegen
@@ -1197,7 +1251,6 @@ class CompareViewModel {
             _localState.update {
                 it.copy(statusText = "Raven-Import: ${neue.size} Annotationen$verteilHinweis$doppeltHinweis$gpsHinweis$fehlerHinweis$dateiHinweis")
             }
-        }
     }
 
     // ====================================================================

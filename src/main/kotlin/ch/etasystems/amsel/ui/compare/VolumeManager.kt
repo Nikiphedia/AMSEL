@@ -64,12 +64,15 @@ class VolumeManager(
                 volumeEnvelopeActive = state.volumeEnvelopeActive && points.isNotEmpty()
             )
         }
+        // Wie beim Setzen und Verschieben: Bild und Wiedergabe muessen die neue Kurve bekommen
+        onEnvelopeModified()
         onStateChanged()
     }
 
     /** Alle Punkte loeschen. */
     fun clearVolumeEnvelope() {
-        _state.update { it.copy(volumeEnvelope = emptyList(), volumeEnvelopeActive = false) }
+        _state.update { it.copy(volumeEnvelope = emptyList(), volumeEnvelopeActive = false, selectedVolumeIndex = -1) }
+        onEnvelopeModified()
         onStateChanged()
     }
 
@@ -82,6 +85,7 @@ class VolumeManager(
     fun toggleVolumeEnvelope() {
         _state.update { it.copy(volumeEnvelopeActive = !it.volumeEnvelopeActive) }
         onEnvelopeModified()
+        onStateChanged()
     }
 
     /** State aus Projektdatei wiederherstellen. */

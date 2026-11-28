@@ -5,11 +5,15 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 ## [Unveroeffentlicht]
 
 ### Neue Funktionen
+- **Import-Dialog mit Pfadeingabe:** Pfad einer Datei oder eines Ordners eintippen oder einfuegen wie im Explorer; der Dialog zeigt vor dem Laden, was erkannt wurde
+- **Import in Modulen:** Audiodatei, Ordner mit Aufnahmen und Tabellen, PIROL-Session (Ordner oder ZIP), AMSEL-Projekt, Raven-Tabelle, GPX, Sonogramm-Bild. Ordner, ZIP, Tabellen und Projekte lassen sich auch ins Fenster ziehen
+- **Lautstaerke-Kurve:** dB-Skala im Sonogramm und Wert am gewaehlten Punkt; Leiste mit Punktzahl, Bedienhinweis, "Zuruecksetzen" und "Aus"
 - **Raven-Tabellen aus PIROL** (Android-App) kommen ohne Verlust an: Erkennungen gehen in die richtige Datei einer Session mit mehreren Segmenten, der Verifikationsstatus aus dem Feld (bestaetigt, unsicher, abgelehnt, korrigiert) wird uebernommen, Position (`Lat`/`Lon`), Datum und Startzeit je Datei werden gesetzt, Sprach-Memos stehen als Notiz, Stueckzahl, Atlascode und Bemerkung (ab PIROL 0.1.5) werden uebernommen, von Hand eingetragene Beobachtungen kommen ohne Schein-Konfidenz an, die uebrigen Spalten bleiben an der Annotation und im Raven-Export erhalten
 - Raven-Import liest die Spalten `Status` und `Notes` auch aus AMSEL-eigenen Tabellen
 - Artnamen: alte und aktuelle wissenschaftliche Namen derselben Art werden ueber eine Alias-Liste gefunden
 
 ### Fehlerbehebungen
+- Lautstaerke-Kurve: nach dem Loeschen eines Punkts blieben Bild und Wiedergabe auf dem alten Stand
 - Nach einem Scan haben alle Annotationen des Scans Messwerte, nicht nur jene in der sichtbaren Zoom-Ansicht. Die Werte werden nach dem Scan im Hintergrund fuer alle gleich gerechnet (mit Kontext fuer den Rauschpegel); bis dahin stehen vorlaeufige Werte aus der Zoom-Ansicht
 
 ## [0.0.10] — 2026-11-18

@@ -77,6 +77,7 @@ fun CompareScreen(
     var showUnifiedSettings by remember { mutableStateOf(false) }
     var showCompareDialog by remember { mutableStateOf(false) }
     var showNewProjectDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
     var pendingMetadataFileId by remember { mutableStateOf<String?>(null) }
     var pendingMetadataFileName by remember { mutableStateOf("") }
     var showZeitstempelDialog by remember { mutableStateOf(false) }
@@ -128,7 +129,11 @@ fun CompareScreen(
             }
         },
         onImportCompare = viewModel::importCompareFile,
-        onImportImage = viewModel::importSonogramImage
+        onImportImage = viewModel::importSonogramImage,
+        // Ordner, PIROL-Session (Ordner oder ZIP), Tabelle, Projekt, GPX
+        onImportAndere = { datei ->
+            ch.etasystems.amsel.core.importer.ImportRegister.plane(datei)?.let { viewModel.importiere(it) }
+        }
     )
 
     // Metadaten-Dialog nach Audio-Import oeffnen
@@ -192,6 +197,21 @@ fun CompareScreen(
             onClose = { showReferenceEditor = false }
         )
         return
+    }
+
+    // Dialog: Importieren (Datei, Ordner, PIROL-Session, Tabelle, Projekt) mit Pfadeingabe
+    if (showImportDialog) {
+        ImportPfadDialog(
+            startOrdner = savedSettings.audioImportDir.takeIf { it.isNotBlank() }?.let { File(it) },
+            onImport = { plan ->
+                showImportDialog = false
+                // Einzelne Audiodatei: danach wie bisher nach Datum und Uhrzeit fragen
+                val einzeln = plan.schritte.singleOrNull() as? ch.etasystems.amsel.core.importer.ImportSchritt.AudioLaden
+                if (einzeln != null) pendingMetadataFileName = einzeln.datei.name
+                viewModel.importiere(plan)
+            },
+            onDismiss = { showImportDialog = false }
+        )
     }
 
     // Einheitlicher Settings-Dialog (ersetzt ApiKey, Download, Comparison, Export)
@@ -425,18 +445,7 @@ fun CompareScreen(
                 if (uiState.isPlaying || uiState.isPaused) formatPlaybackPosition(playbackPosition.value) else ""
             },
             filterPanelVisible = uiState.showFilterPanel,
-            onImport = {
-                val file = showFileChooser()
-                if (file != null) {
-                    val ext = file.extension.lowercase()
-                    if (ext in setOf("png", "jpg", "jpeg")) {
-                        viewModel.importSonogramImage(file)
-                    } else {
-                        pendingMetadataFileName = file.name
-                        viewModel.importAudio(file)
-                    }
-                }
-            },
+            onImport = { showImportDialog = true },
             onClose = { viewModel.closeFile() },
             onToggleSelection = viewModel::toggleSelectionMode,
             onCreateAnnotation = viewModel::createAnnotationFromSelection,
@@ -658,6 +667,35 @@ fun CompareScreen(
                     )
                     // Tab 2 = Lautstaerke → kein separates Panel, Editing direkt in den Canvases
                 }
+            }
+        }
+
+        // Lautstaerke-Modus: Leiste mit Stand, Bedienung und Zuruecksetzen (wie die Panels der anderen Tabs)
+        if (uiState.volumeEnvelopeActive) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val anzahl = uiState.volumeEnvelope.size
+                Text(
+                    "Lautstaerke-Kurve: " + when (anzahl) {
+                        0 -> "noch kein Punkt"
+                        1 -> "1 Punkt (gilt fuer die ganze Aufnahme)"
+                        else -> "$anzahl Punkte"
+                    },
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    "Klick ins Sonogramm setzt einen Punkt, Ziehen verschiebt ihn, Entf loescht den gewaehlten. Skala rechts im Bild.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { viewModel.clearVolumeEnvelope() }, enabled = anzahl > 0) { Text("Zuruecksetzen") }
+                TextButton(onClick = { viewModel.toggleVolumeEnvelope() }) { Text("Aus") }
             }
         }
 

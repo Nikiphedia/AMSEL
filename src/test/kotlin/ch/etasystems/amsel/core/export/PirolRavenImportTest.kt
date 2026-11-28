@@ -101,12 +101,20 @@ class PirolRavenImportTest {
         assertEquals("06:00:00", a.time)
         assertEquals("06:01:00", b.time)                  // Anfang des zweiten Segments
 
-        // PIROL schneidet beim Rechnen der Wanduhrzeit die Nachkommastellen der Sekunde ab:
-        // Session-Start 15:46:43.276, Zeile bei 31.5 s -> 15:47:14.276 (so in einer echten Session)
-        val echt = RavenSelectionImporter.importiere(
-            tabelle(erkennung("recording.wav", "31.500", "36.000", "Turdus merula", "UNVERIFIED", zeit = "2026-11-28T15:47:14.276148+01:00")), "id"
+        // Bis PIROL 0.1.4 schneidet die Tabelle die Nachkommastellen der Sekunde ab (Session-Start
+        // 15:46:43.276, Zeile bei 31.5 s -> 15:47:14.276), ab 0.1.5 nicht mehr (-> 15:47:14.776).
+        // Eine Zeile auf voller Sekunde (87.0 s) stimmt in beiden Formen und entscheidet.
+        val alt = RavenSelectionImporter.importiere(
+            tabelle(
+                erkennung("recording.wav", "31.500", "36.000", "Turdus merula", "UNVERIFIED", zeit = "2026-11-28T15:47:14.276148+01:00"),
+                erkennung("recording.wav", "87.000", "91.500", "Turdus merula", "UNVERIFIED", zeit = "2026-11-28T15:48:10.276148+01:00")
+            ), "id"
         )
-        assertEquals("15:46:43", echt.metaJeDatei.getValue("id").time)
+        assertEquals("15:46:43", alt.metaJeDatei.getValue("id").time)
+        val neu = RavenSelectionImporter.importiere(
+            tabelle(erkennung("recording.wav", "31.500", "36.000", "Turdus merula", "UNVERIFIED", zeit = "2026-11-28T15:47:14.776148+01:00")), "id"
+        )
+        assertEquals("15:46:43", neu.metaJeDatei.getValue("id").time)
         assertTrue(a.isPirolFile && b.isPirolFile)
         assertEquals(47.123456, b.latitude, 1e-9)
     }

@@ -107,9 +107,26 @@ Von einer Aufnahme mit mehreren Kanaelen wird ein Kanal geladen. Einstellungen â
 Lange Dateien werden beim Import nicht als Ganzes in den Speicher geladen. Sie werden in Abschnitte (Slices) geteilt, deren Laenge in den Einstellungen festgelegt ist.
 
 ### So geht's
-1. **Import-Button** (Ordnersymbol) in der Toolbar klicken, oder
-2. **Drag & Drop**: Audio-Datei direkt vom Explorer ins Programmfenster ziehen
-3. AMSEL berechnet automatisch das Uebersichts-Spektrogramm
+1. **Import-Button** (Ordnersymbol) in der Toolbar klicken: der Dialog "Importieren" erscheint
+2. Den Pfad einer Datei oder eines Ordners eintippen oder einfuegen, wie in der Adresszeile des Explorers. Anfuehrungszeichen ("Als Pfad kopieren"), `%USERPROFILE%` und `~` werden verstanden. Oder ueber "Datei..." bzw. "Ordner..." waehlen
+3. Der Dialog zeigt, was AMSEL erkannt hat und was geladen wird; mit "Importieren" oder Enter bestaetigen
+4. Alternativ **Drag & Drop**: Datei oder Ordner vom Explorer ins Programmfenster ziehen
+5. AMSEL berechnet automatisch das Uebersichts-Spektrogramm
+
+### Was der Import erkennt
+| Quelle | Was geschieht |
+|---|---|
+| Audiodatei | wird geladen; liegt daneben schon ihr Projekt, wird dieses geoeffnet |
+| Ordner mit Aufnahmen | alle Audiodateien werden geladen, danach die Raven-Tabellen des Ordners eingelesen (z.B. Sitta) |
+| Ordner mit genau einem AMSEL-Projekt | das Projekt wird geoeffnet |
+| PIROL-Session (Ordner mit `session.json`) | alle Aufnahme-Segmente in Aufnahmereihenfolge, danach die Tabelle der Session mit Verifikation |
+| PIROL-Session als ZIP | wird neben das Archiv in einen Ordner gleichen Namens entpackt und von dort geladen; vorhandene Dateien werden nicht ueberschrieben |
+| AMSEL-Projekt (`*.amsel.json`) | wird geoeffnet |
+| Raven-Tabelle (`*.txt`) | Annotationen zu den geladenen Aufnahmen (siehe Abschnitt 11) |
+| GPX-Tracklog | Positionen der geladenen Aufnahmen (siehe Abschnitt 12) |
+| Sonogramm-Bild (PNG, JPG) | wird ohne Audio geladen |
+
+Die Knoepfe fuer Raven-Tabelle und GPX in der Toolbar bleiben; sie tun dasselbe wie der Import-Dialog fuer diese Dateien.
 4. Der Frequenzbereich wird automatisch erkannt:
    - **Vogel-Modus**: bis 16 kHz
    - **Fledermaus-Modus**: bis 125 kHz
