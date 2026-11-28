@@ -73,6 +73,11 @@ object RavenSelectionImporter {
     private const val SPALTE_MEMO    = "Memo"
     private const val SPALTE_CLUSTER = "Cluster"
     private const val SPALTE_FENSTER = "Windows"
+    // PIROL ab der Version nach 0.1.4: Stueckzahl, Atlascode, Notiz, manueller Eintrag ("1")
+    private const val SPALTE_ANZAHL = "Count"
+    private const val SPALTE_ATLAS  = "Atlas Code"
+    private const val SPALTE_PIROL_NOTIZ = "Note"
+    private const val SPALTE_MANUELL = "Manual"
     internal const val SPALTE_DATEI  = "Begin File"
     internal const val SPALTE_OFFSET = "File Offset (s)"
 
@@ -90,7 +95,8 @@ object RavenSelectionImporter {
     val PIROL_SPALTEN: List<String> = listOf(
         SPALTE_ZEIT, "Common Name", "Lat", "Lon", "Simultan", "Moeglich", "Gleich",
         "Second Model", "Second Status", "Second Score", "Second Top Species", "Second Top Score", "Second Rank",
-        SPALTE_STATUS, SPALTE_KORREKTUR, SPALTE_CLUSTER, SPALTE_FENSTER, SPALTE_MEMO, "Session-Bemerkung"
+        SPALTE_STATUS, SPALTE_KORREKTUR, SPALTE_CLUSTER, SPALTE_FENSTER, SPALTE_MEMO,
+        SPALTE_ANZAHL, SPALTE_ATLAS, SPALTE_PIROL_NOTIZ, SPALTE_MANUELL, "Session-Bemerkung"
     )
 
     /** Verifikationsstatus einer Zeile, aus den Schreibweisen von PIROL und des AMSEL-Exports. */
@@ -171,6 +177,8 @@ object RavenSelectionImporter {
         val idxZeit    = header.indexOf(SPALTE_ZEIT)
         val idxMemo    = header.indexOf(SPALTE_MEMO)
         val idxCluster = header.indexOf(SPALTE_CLUSTER)
+        val idxPirolNotiz = header.indexOf(SPALTE_PIROL_NOTIZ)
+        val idxManuell = header.indexOf(SPALTE_MANUELL)
         // Sitta-Tabelle: Zeit je Datei vorhanden, Zusatzspalten durchreichen
         val istSitta   = idxDatei >= 0 && idxOffset >= 0
         val istPirol   = idxCluster >= 0 && header.indexOf(SPALTE_FENSTER) >= 0
@@ -261,11 +269,17 @@ object RavenSelectionImporter {
                 feld(idxSpecies).trim().ifEmpty { "Unbekannt" }
             } else "Unbekannt"
 
-            val konfidenz = if (idxKonf >= 0) parseFloat(feld(idxKonf))?.takeIf { it > 0f && it <= 1f } else null
+            // PIROL: von Hand eingetragene Beobachtung. Sie hat keine Stelle in der Aufnahme
+            // (Beginn = Ende) und traegt als Konfidenz den Platzhalter 1.000, keinen Modellwert.
+            // Aeltere Tabellen (bis 0.1.4) haben die Spalte "Manual" nicht: dort an der Laenge 0 erkannt.
+            val manuell = istPirol && (feld(idxManuell).trim() == "1" || end <= begin)
+            val konfidenz = if (idxKonf >= 0 && !manuell) parseFloat(feld(idxKonf))?.takeIf { it > 0f && it <= 1f } else null
             val status = if (idxStatus >= 0) statusAus(feld(idxStatus)) else ZeilenStatus.OFFEN
             val memoPfad = if (idxMemo >= 0) feld(idxMemo).trim() else ""
             val notizen = buildList {
                 if (idxNotiz >= 0) feld(idxNotiz).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                if (istPirol && idxPirolNotiz >= 0) feld(idxPirolNotiz).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                if (manuell) add("Manueller Eintrag in PIROL" + if (end <= begin) ", ohne Stelle in der Aufnahme" else "")
                 if (memoPfad.isNotEmpty()) add("Sprach-Memo: $memoPfad")
             }
 
@@ -275,7 +289,7 @@ object RavenSelectionImporter {
 
             // Art mit Konfidenz (z.B. Sittas BirdNET-Tabelle, AMSEL-Export, PIROL) oder mit
             // Verifikationsstatus: als Kandidat uebernehmen, der den Status traegt.
-            val kandidat = if (!istMemoZeile && label != "Unbekannt" && (konfidenz != null || status != ZeilenStatus.OFFEN)) {
+            val kandidat = if (!istMemoZeile && label != "Unbekannt" && (konfidenz != null || manuell || status != ZeilenStatus.OFFEN)) {
                 val wissenschaftlich = (if (idxSci >= 0) feld(idxSci).trim() else "").ifEmpty { label.substringBefore("_") }
                 val art = if (label.contains("_")) label else {
                     "${label}_${SpeciesRegistry.getSpecies(label)?.commonNames?.get("en") ?: label}"
@@ -349,7 +363,8 @@ object RavenSelectionImporter {
             // PIROL: Wanduhrzeit der Zeile minus Zeit in der Datei = Anfang der Datei (Lokalzeit)
             val dateiAnfang = if (istPirol && idxZeit >= 0) {
                 try {
-                    OffsetDateTime.parse(feld(idxZeit).trim()).minusNanos((begin.toDouble() * 1e9).toLong())
+                    // PIROL rechnet die Wanduhrzeit mit ganzen Sekunden (Nachkommastellen abgeschnitten)
+                    OffsetDateTime.parse(feld(idxZeit).trim()).minusSeconds(begin.toLong())
                 } catch (_: Exception) { null }
             } else null
             val bisher = metaJeDatei[ziel]

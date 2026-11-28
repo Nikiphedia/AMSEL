@@ -35,7 +35,7 @@ data class Annotation(
     val ortung: OrtungsDaten? = null,
     /**
      * Zusatzspalten aus einer importierten PIROL-Tabelle (Wanduhrzeit, Position, Cluster,
-     * Fensterzahl, Zweitmodell, Memo, Session-Bemerkung), als Text unter dem Spaltennamen der
+     * Fensterzahl, Zweitmodell, Memo, Stueckzahl, Atlascode, Session-Bemerkung), als Text unter dem Spaltennamen der
      * Tabelle, unveraendert. Leer = keine.
      */
     val zusatz: Map<String, String> = emptyMap()
@@ -50,6 +50,8 @@ data class Annotation(
         val lon = zusatz["Lon"]
         if (lat != null && lon != null) add("$lat / $lon")
         zusatz["Windows"]?.toIntOrNull()?.takeIf { it > 1 }?.let { add("$it Fenster") }
+        zusatz["Count"]?.toIntOrNull()?.takeIf { it > 1 }?.let { add("Anzahl $it") }
+        zusatz["Atlas Code"]?.let { add("Atlascode $it") }
         zusatz["Second Status"]?.let { add("Zweitmodell: $it") }
     }.joinToString("  ")
     val freqRangeHz: Float get() = highFreqHz - lowFreqHz

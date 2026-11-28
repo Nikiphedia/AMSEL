@@ -5,7 +5,7 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 ## [Unveroeffentlicht]
 
 ### Neue Funktionen
-- **Raven-Tabellen aus PIROL** (Android-App) kommen ohne Verlust an: Erkennungen gehen in die richtige Datei einer Session mit mehreren Segmenten, der Verifikationsstatus aus dem Feld (bestaetigt, unsicher, abgelehnt, korrigiert) wird uebernommen, Position (`Lat`/`Lon`), Datum und Startzeit je Datei werden gesetzt, Sprach-Memos stehen als Notiz, die uebrigen Spalten bleiben an der Annotation und im Raven-Export erhalten
+- **Raven-Tabellen aus PIROL** (Android-App) kommen ohne Verlust an: Erkennungen gehen in die richtige Datei einer Session mit mehreren Segmenten, der Verifikationsstatus aus dem Feld (bestaetigt, unsicher, abgelehnt, korrigiert) wird uebernommen, Position (`Lat`/`Lon`), Datum und Startzeit je Datei werden gesetzt, Sprach-Memos stehen als Notiz, Stueckzahl, Atlascode und Bemerkung (ab PIROL 0.1.5) werden uebernommen, von Hand eingetragene Beobachtungen kommen ohne Schein-Konfidenz an, die uebrigen Spalten bleiben an der Annotation und im Raven-Export erhalten
 - Raven-Import liest die Spalten `Status` und `Notes` auch aus AMSEL-eigenen Tabellen
 - Artnamen: alte und aktuelle wissenschaftliche Namen derselben Art werden ueber eine Alias-Liste gefunden
 

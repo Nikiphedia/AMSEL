@@ -281,7 +281,10 @@ AMSEL uebernimmt dabei:
 - **Aufnahme-Metadaten:** Datum, Startzeit und Position jeder Datei werden aus der Tabelle gesetzt; bereits eingetragenes Datum und Uhrzeit bleiben
 - **Zusatzangaben** (Uhrzeit, Position je Erkennung, Fensterzahl, Zweitmodell, Session-Bemerkung): bleiben an der Annotation erhalten, stehen in der Annotationsliste und im Raven-Export
 
-Stueckzahl, Atlascode und Notiz je Erkennung stehen nicht in der Tabelle, sondern in `detections.jsonl`; diese Datei liest AMSEL noch nicht.
+- **Stueckzahl, Atlascode und Bemerkung** (Tabellen ab PIROL 0.1.5): Die Bemerkung steht in der Notiz der Annotation, Stueckzahl und Atlascode in der Annotationsliste und im Raven-Export
+- **Von Hand eingetragene Beobachtungen:** erscheinen als bestaetigte Art ohne Konfidenz, mit dem Vermerk "Manueller Eintrag in PIROL". Ohne Stelle in der Aufnahme liegen sie bei Sekunde 0 mit Laenge 0
+
+Die weiteren Kandidaten je Erkennung und die GPS-Genauigkeit stehen nur in `detections.jsonl`; diese Datei liest AMSEL noch nicht.
 
 Wissenschaftliche Namen, die sich zwischen Modellversionen geaendert haben, erkennt AMSEL ueber eine Alias-Liste in beiden Schreibweisen.
 

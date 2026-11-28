@@ -25,7 +25,8 @@ class PirolRavenImportTest {
     private val kopf = listOf(
         "Selection", "View", "Channel", "Begin File", "Begin Time (s)", "End Time (s)",
         "Low Freq (Hz)", "High Freq (Hz)", "Begin Date Time", "Species", "Common Name", "Confidence",
-        "Lat", "Lon", "Status", "Corrected Species", "Cluster", "Windows", "Memo", "Session-Bemerkung"
+        "Lat", "Lon", "Status", "Corrected Species", "Cluster", "Windows", "Memo",
+        "Count", "Atlas Code", "Note", "Manual", "Session-Bemerkung"
     )
 
     /** Eine Zeile; nicht genannte Spalten bleiben leer. */
@@ -99,6 +100,13 @@ class PirolRavenImportTest {
         assertEquals("2026-11-24", a.date)
         assertEquals("06:00:00", a.time)
         assertEquals("06:01:00", b.time)                  // Anfang des zweiten Segments
+
+        // PIROL schneidet beim Rechnen der Wanduhrzeit die Nachkommastellen der Sekunde ab:
+        // Session-Start 15:46:43.276, Zeile bei 31.5 s -> 15:47:14.276 (so in einer echten Session)
+        val echt = RavenSelectionImporter.importiere(
+            tabelle(erkennung("recording.wav", "31.500", "36.000", "Turdus merula", "UNVERIFIED", zeit = "2026-11-28T15:47:14.276148+01:00")), "id"
+        )
+        assertEquals("15:46:43", echt.metaJeDatei.getValue("id").time)
         assertTrue(a.isPirolFile && b.isPirolFile)
         assertEquals(47.123456, b.latitude, 1e-9)
     }
@@ -175,6 +183,33 @@ class PirolRavenImportTest {
         assertEquals("Sprach-Memo: memos/session_20261124-060020.wav", a[0].notes)
         assertEquals("47.200000", a[0].zusatz["Lat"])
         assertEquals("Sprach-Memo: memos/abc.wav", a[1].notes)
+    }
+
+    @Test
+    fun `manueller Eintrag - kein Modellwert, Stueckzahl, Atlascode und Notiz`() {
+        // Erste Zeile: Form einer echten Session (v0.1.4, ohne Spalte Manual): Beginn = Ende, Konfidenz 1.000
+        val alt = zeile(
+            "Begin File" to "recording.wav", "Begin Time (s)" to "0.000", "End Time (s)" to "0.000",
+            "Begin Date Time" to "2026-11-28T15:46:43+01:00", "Species" to "Cinclus cinclus", "Common Name" to "Wasseramsel",
+            "Confidence" to "1.000", "Status" to "CONFIRMED", "Cluster" to "m1", "Windows" to "1"
+        )
+        val neu = zeile(
+            "Begin File" to "recording.wav", "Begin Time (s)" to "50.000", "End Time (s)" to "53.000",
+            "Species" to "Parus major", "Common Name" to "Kohlmeise", "Confidence" to "1.000", "Status" to "CONFIRMED",
+            "Cluster" to "m2", "Windows" to "1", "Count" to "3", "Atlas Code" to "A2", "Note" to "am Futterhaus", "Manual" to "1"
+        )
+        val a = RavenSelectionImporter.importiere(tabelle(alt, neu), "id").annotationen
+        for (x in a) {
+            assertFalse(x.isBirdNetDetection)
+            assertTrue(x.verified)
+            assertEquals(0f, x.candidates.single().confidence)   // der Platzhalter 1.000 ist kein Modellwert
+            assertTrue(x.candidates.single().isManual)
+            assertFalse(x.label.contains("%"))
+        }
+        assertEquals("Manueller Eintrag in PIROL, ohne Stelle in der Aufnahme", a[0].notes)
+        assertEquals("am Futterhaus; Manueller Eintrag in PIROL", a[1].notes)
+        assertEquals("3", a[1].zusatz["Count"])
+        assertTrue(a[1].zusatzZeile().contains("Anzahl 3  Atlascode A2"))
     }
 
     @Test
