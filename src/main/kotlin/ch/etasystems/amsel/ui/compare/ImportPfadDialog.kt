@@ -106,16 +106,27 @@ internal fun ImportPfadDialog(
             aktuell.isDirectory -> aktuell
             else -> aktuell.absoluteFile.parentFile?.takeIf { it.isDirectory } ?: startOrdner
         }
+        if (!ordner) {
+            // Dateidialog von Windows (wie im Explorer): in Adresszeile und Feld "Dateiname"
+            // lassen sich Pfade einfuegen. Der Swing-Dialog kann das nicht.
+            val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Datei waehlen", java.awt.FileDialog.LOAD)
+            start?.let { dialog.directory = it.path }
+            dialog.isVisible = true
+            val name = dialog.file
+            if (name != null) eingabe = File(dialog.directory, name).path
+            return
+        }
+        // Ordner: der Windows-Dateidialog von AWT kann keine Ordner waehlen
         val chooser = JFileChooser(start).apply {
-            dialogTitle = if (ordner) "Ordner waehlen" else "Datei waehlen"
-            fileSelectionMode = if (ordner) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_ONLY
+            dialogTitle = "Ordner waehlen"
+            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
         }
         if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) eingabe = chooser.selectedFile.path
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Importieren") },
+        title = { Text("Oeffnen / Importieren") },
         text = {
             Column(modifier = Modifier.width(560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -170,7 +181,7 @@ internal fun ImportPfadDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { plan?.let(onImport) }, enabled = plan != null) { Text("Importieren") }
+            Button(onClick = { plan?.let(onImport) }, enabled = plan != null) { Text("Oeffnen") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Abbrechen") }

@@ -9,7 +9,6 @@ import ch.etasystems.amsel.core.filter.FilterPipeline
 import ch.etasystems.amsel.core.model.VolumePoint
 import ch.etasystems.amsel.core.model.gainAtTime
 import ch.etasystems.amsel.core.model.gainDbToLinear
-import ch.etasystems.amsel.core.model.verstaerkungDb
 import ch.etasystems.amsel.core.spectrogram.ChunkedSpectrogram
 import ch.etasystems.amsel.core.spectrogram.MelSpectrogram
 import ch.etasystems.amsel.core.spectrogram.SpectrogramData
@@ -56,8 +55,7 @@ data class AudioDataProvider(
     val audioSegment: () -> AudioSegment?,
     val pcmCache: () -> PcmCacheFile?,
     val volumeEnvelope: () -> List<VolumePoint>,
-    val volumeEnvelopeActive: () -> Boolean,
-    val volumeBaseGainDb: () -> Float = { 0f }
+    val volumeEnvelopeActive: () -> Boolean
 )
 
 // ====================================================================
@@ -570,11 +568,10 @@ class SpectrogramManager(
     private fun computeVolumeGains(data: SpectrogramData, offsetSec: Float = 0f): FloatArray? {
         val envelope = audioData.volumeEnvelope()
         val active = audioData.volumeEnvelopeActive()
-        val grundDb = audioData.volumeBaseGainDb()
-        if (!active || (envelope.isEmpty() && grundDb == 0f)) return null
+        if (!active || envelope.isEmpty()) return null
         return FloatArray(data.nFrames) { frame ->
             val timeSec = offsetSec + data.frameToTime(frame)
-            envelope.verstaerkungDb(timeSec, grundDb) / 10f
+            envelope.gainAtTime(timeSec) / 10f
         }
     }
 

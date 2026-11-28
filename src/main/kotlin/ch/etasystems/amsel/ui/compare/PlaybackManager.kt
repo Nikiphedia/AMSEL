@@ -9,7 +9,6 @@ import ch.etasystems.amsel.core.filter.FilterConfig
 import ch.etasystems.amsel.core.model.VolumePoint
 import ch.etasystems.amsel.core.model.gainAtTime
 import ch.etasystems.amsel.core.model.gainDbToLinear
-import ch.etasystems.amsel.core.model.verstaerkungLinear
 import ch.etasystems.amsel.data.reference.ReferenceDownloader
 import ch.etasystems.amsel.data.reference.ReferenceLibrary
 import kotlinx.coroutines.*
@@ -55,6 +54,11 @@ class PlaybackManager(
      * CompareUiState neu bauen und den kompletten Screen rekomponieren.
      */
     val positionSec: StateFlow<Float> get() = audioPlayer.positionSec
+
+    /** Lautstaerke beim Abspielen in dB (0 = unveraendert). Wirkt sofort. */
+    fun setzeWiedergabeVerstaerkung(gainDb: Float) {
+        audioPlayer.verstaerkung = Math.pow(10.0, gainDb / 20.0).toFloat()
+    }
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     /** Flag: Viewport wurde waehrend Playback verschoben (Follow-Modus) */
@@ -152,8 +156,7 @@ class PlaybackManager(
         viewEndSec: Float,
         volumeEnvelope: List<VolumePoint>,
         volumeEnvelopeActive: Boolean,
-        totalDurationSec: Float,
-        volumeBaseGainDb: Float = 0f
+        totalDurationSec: Float
     ) {
         // Pause/Resume: egal ob gross oder klein
         if (audioPlayer.state.value == AudioPlayer.PlaybackState.PAUSED) {
@@ -204,16 +207,9 @@ class PlaybackManager(
                     else -> return@launch
                 }
 
-                // Volume Envelope auf Playback-Samples anwenden
-                val finalSegment = if (volumeEnvelopeActive && (volumeEnvelope.isNotEmpty() || volumeBaseGainDb != 0f)) {
-                    val samples = playSegment.samples.copyOf()
-                    val sr = playSegment.sampleRate
-                    for (i in samples.indices) {
-                        val timeSec = viewStartSec + i.toFloat() / sr
-                        samples[i] *= volumeEnvelope.verstaerkungLinear(timeSec, volumeBaseGainDb)
-                    }
-                    AudioSegment(samples, sr)
-                } else playSegment
+                // Die Lautstaerke-Kurve gilt fuer den Export, nicht fuers Abspielen. Die
+                // Abspiel-Lautstaerke setzt der AudioPlayer (setzeWiedergabeVerstaerkung).
+                val finalSegment = playSegment
 
                 onStatusUpdate("")
                 // Segment fuer Loop-Restart merken (AP-29)

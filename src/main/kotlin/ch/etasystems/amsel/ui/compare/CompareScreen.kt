@@ -78,6 +78,8 @@ fun CompareScreen(
     var showCompareDialog by remember { mutableStateOf(false) }
     var showNewProjectDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    // Startordner fuer "Datei..." im Dialog: bei "Oeffnen" der Projektordner, sonst der Import-Ordner
+    var importAusProjektOrdner by remember { mutableStateOf(false) }
     var pendingMetadataFileId by remember { mutableStateOf<String?>(null) }
     var pendingMetadataFileName by remember { mutableStateOf("") }
     var showZeitstempelDialog by remember { mutableStateOf(false) }
@@ -202,7 +204,8 @@ fun CompareScreen(
     // Dialog: Importieren (Datei, Ordner, PIROL-Session, Tabelle, Projekt) mit Pfadeingabe
     if (showImportDialog) {
         ImportPfadDialog(
-            startOrdner = savedSettings.audioImportDir.takeIf { it.isNotBlank() }?.let { File(it) },
+            startOrdner = (if (importAusProjektOrdner) savedSettings.projectDir else savedSettings.audioImportDir)
+                .takeIf { it.isNotBlank() }?.let { File(it) },
             onImport = { plan ->
                 showImportDialog = false
                 // Einzelne Audiodatei: danach wie bisher nach Datum und Uhrzeit fragen
@@ -445,7 +448,7 @@ fun CompareScreen(
                 if (uiState.isPlaying || uiState.isPaused) formatPlaybackPosition(playbackPosition.value) else ""
             },
             filterPanelVisible = uiState.showFilterPanel,
-            onImport = { showImportDialog = true },
+            onImport = { importAusProjektOrdner = false; showImportDialog = true },
             onClose = { viewModel.closeFile() },
             onToggleSelection = viewModel::toggleSelectionMode,
             onCreateAnnotation = viewModel::createAnnotationFromSelection,
@@ -525,31 +528,9 @@ fun CompareScreen(
             onBypassVolume = { viewModel.toggleVolumeEnvelope() },
             // Projekt
             onNewProject = { showNewProjectDialog = true },
-            onOpenProject = {
-                val chooser = javax.swing.JFileChooser(
-                    savedSettings.let { if (it.projectDir.isNotBlank()) File(it.projectDir) else null }
-                )
-                chooser.fileFilter = FileNameExtensionFilter("AMSEL Projekt (*.amsel.json)", "json")
-                chooser.dialogTitle = "Projekt oeffnen"
-                if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                    viewModel.loadProject(chooser.selectedFile)
-                }
-            },
-            onLoadProject = {
-                val chooser = javax.swing.JFileChooser().apply {
-                    dialogTitle = "AMSEL-Projekt laden"
-                    fileFilter = javax.swing.filechooser.FileNameExtensionFilter("AMSEL Projekt (*.amsel.json)", "json")
-                    isAcceptAllFileFilterUsed = false
-                    // Startverzeichnis: Documents/AMSEL
-                    currentDirectory = java.io.File(System.getProperty("user.home"), "Documents/AMSEL")
-                }
-                if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                    val file = chooser.selectedFile
-                    if (file.name.endsWith(".amsel.json")) {
-                        viewModel.loadProject(file)
-                    }
-                }
-            },
+            // Oeffnen und Importieren sind derselbe Dialog: er erkennt selbst, was der Pfad ist
+            onOpenProject = { importAusProjektOrdner = true; showImportDialog = true },
+            onLoadProject = { importAusProjektOrdner = true; showImportDialog = true },
             onSaveProject = {
                 if (uiState.projectFile != null) {
                     // Vorhandenes Projekt direkt speichern
@@ -671,7 +652,8 @@ fun CompareScreen(
         }
 
         // Lautstaerke-Modus: Leiste mit Stand, Bedienung und Zuruecksetzen (wie die Panels der anderen Tabs)
-        if (uiState.volumeEnvelopeActive) {
+        // Sichtbar auch bei ausgeschalteter Kurve, solange beim Abspielen verstaerkt wird
+        if (uiState.volumeEnvelopeActive || uiState.playbackGainDb != 0f) {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
@@ -679,13 +661,13 @@ fun CompareScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val anzahl = uiState.volumeEnvelope.size
-                val grundDb = uiState.volumeBaseGainDb
-                // Grundverstaerkung: hebt die ganze Aufnahme an; die Kurve senkt davon ab
-                Text("Grundverstaerkung", style = MaterialTheme.typography.labelMedium)
+                val grundDb = uiState.playbackGainDb
+                // Nur Wiedergabe: kein Einfluss auf Sonogramm und Export
+                Text("Abspiel-Lautstaerke", style = MaterialTheme.typography.labelMedium)
                 Slider(
                     value = grundDb,
-                    onValueChange = { viewModel.setVolumeBaseGain(it) },
-                    valueRange = 0f..ch.etasystems.amsel.core.model.GRUNDVERSTAERKUNG_MAX_DB,
+                    onValueChange = { viewModel.setPlaybackGain(it) },
+                    valueRange = 0f..ch.etasystems.amsel.core.model.WIEDERGABE_MAX_DB,
                     modifier = Modifier.width(260.dp).padding(horizontal = 8.dp)
                 )
                 Text(
@@ -695,8 +677,9 @@ fun CompareScreen(
                     modifier = Modifier.width(48.dp)
                 )
                 Spacer(Modifier.width(12.dp))
+                if (uiState.volumeEnvelopeActive) {
                 Text(
-                    "Kurve (senkt ab): " + when (anzahl) {
+                    "Export-Kurve: " + when (anzahl) {
                         0 -> "kein Punkt"
                         1 -> "1 Punkt (ganze Aufnahme)"
                         else -> "$anzahl Punkte"
@@ -709,9 +692,13 @@ fun CompareScreen(
                 )
                 TextButton(
                     onClick = { viewModel.clearVolumeEnvelope() },
-                    enabled = anzahl > 0 || grundDb != 0f
-                ) { Text("Zuruecksetzen") }
-                TextButton(onClick = { viewModel.toggleVolumeEnvelope() }) { Text("Aus") }
+                    enabled = anzahl > 0
+                ) { Text("Kurve loeschen") }
+                TextButton(onClick = { viewModel.toggleVolumeEnvelope() }) { Text("Kurve aus") }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.setPlaybackGain(0f) }) { Text("0 dB") }
+                }
             }
         }
 

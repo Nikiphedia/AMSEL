@@ -9,7 +9,6 @@ import ch.etasystems.amsel.core.export.ImageExporter
 import ch.etasystems.amsel.core.filter.FilterPipeline
 import ch.etasystems.amsel.core.model.gainAtTime
 import ch.etasystems.amsel.core.model.gainDbToLinear
-import ch.etasystems.amsel.core.model.verstaerkungLinear
 import ch.etasystems.amsel.core.spectrogram.MelSpectrogram
 import ch.etasystems.amsel.data.SettingsStore
 import kotlinx.coroutines.CoroutineScope
@@ -95,10 +94,11 @@ class ExportManager(
                 }
 
                 // Volume Envelope auf Export-Samples anwenden
-                if (state.volumeEnvelopeActive && (state.volumeEnvelope.isNotEmpty() || state.volumeBaseGainDb != 0f)) {
+                if (state.volumeEnvelopeActive && state.volumeEnvelope.isNotEmpty()) {
                     for (i in subSamples.indices) {
                         val timeSec = exportStart + i.toFloat() / sampleRate
-                        subSamples[i] *= state.volumeEnvelope.verstaerkungLinear(timeSec, state.volumeBaseGainDb)
+                        val gainDb = state.volumeEnvelope.gainAtTime(timeSec)
+                        subSamples[i] *= gainDbToLinear(gainDb)
                     }
                 }
 
@@ -212,10 +212,10 @@ class ExportManager(
                 }
 
                 // Volume Envelope anwenden
-                if (state.volumeEnvelopeActive && (state.volumeEnvelope.isNotEmpty() || state.volumeBaseGainDb != 0f)) {
+                if (state.volumeEnvelopeActive && state.volumeEnvelope.isNotEmpty()) {
                     for (i in subSamples.indices) {
                         val timeSec = exportStart + i.toFloat() / sampleRate
-                        subSamples[i] *= state.volumeEnvelope.verstaerkungLinear(timeSec, state.volumeBaseGainDb)
+                        subSamples[i] *= gainDbToLinear(state.volumeEnvelope.gainAtTime(timeSec))
                     }
                 }
 

@@ -25,6 +25,13 @@ class AudioPlayer {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var playbackJob: Job? = null
 
+    /**
+     * Verstaerkung beim Abspielen als Faktor (1 = unveraendert). Wirkt sofort, auch waehrend
+     * der Wiedergabe; Sonogramm und Export bleiben unberuehrt.
+     */
+    @Volatile
+    var verstaerkung: Float = 1f
+
     @Volatile
     private var paused = false
 
@@ -116,7 +123,7 @@ class AudioPlayer {
 
                     // Float → 16-Bit Stereo PCM (Mono dupliziert auf beide Kanäle)
                     for (i in 0 until count) {
-                        val sample = segment.samples[pos + i]
+                        val sample = segment.samples[pos + i] * verstaerkung
                         val clamped = sample.coerceIn(-1f, 1f)
                         val pcm = (clamped * 32767f).toInt().toShort()
                         val lo = (pcm.toInt() and 0xFF).toByte()

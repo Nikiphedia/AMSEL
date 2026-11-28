@@ -1,6 +1,6 @@
 package ch.etasystems.amsel.ui.compare
 
-import ch.etasystems.amsel.core.model.GRUNDVERSTAERKUNG_MAX_DB
+import ch.etasystems.amsel.core.model.WIEDERGABE_MAX_DB
 import ch.etasystems.amsel.core.model.VolumePoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,8 +9,10 @@ import kotlinx.coroutines.flow.update
 import kotlin.math.roundToInt
 
 /**
- * Verwaltet die Lautstaerke: Grundverstaerkung (0..+40 dB, ganze Aufnahme) und die
- * Kurve aus Breakpoints, die davon absenkt (-60..0 dB).
+ * Verwaltet zwei getrennte Lautstaerken:
+ * - die Kurve aus Breakpoints (-60..0 dB): Lautstaerke fuer den Export, Teil des Projekts
+ * - die Lautstaerke beim Abspielen (0..+40 dB): nur Wiedergabe, kein Einfluss auf Sonogramm,
+ *   Export und Projektdatei
  * Isolierter Manager ohne Abhaengigkeiten zu anderen Managern.
  */
 class VolumeManager(
@@ -22,8 +24,8 @@ class VolumeManager(
         val volumeEnvelope: List<VolumePoint> = emptyList(),
         val volumeEnvelopeActive: Boolean = false,
         val selectedVolumeIndex: Int = -1,
-        /** Grundverstaerkung in dB (0..+40) */
-        val baseGainDb: Float = 0f
+        /** Lautstaerke beim Abspielen in dB (0..+40) */
+        val playbackGainDb: Float = 0f
     )
 
     private val _state = MutableStateFlow(State())
@@ -32,13 +34,13 @@ class VolumeManager(
     /** Absenkung auf 1-dB-Raster, nie ueber 0 dB (die Kurve ist subtraktiv). */
     private fun absenkung(gainDb: Float): Float = gainDb.roundToInt().toFloat().coerceIn(-60f, 0f)
 
-    /** Grundverstaerkung setzen (1-dB-Raster, 0..+40 dB). */
-    fun setBaseGain(gainDb: Float) {
-        val neu = gainDb.roundToInt().toFloat().coerceIn(0f, GRUNDVERSTAERKUNG_MAX_DB)
-        if (neu == _state.value.baseGainDb) return
-        _state.update { it.copy(baseGainDb = neu) }
-        onEnvelopeModified()
-        onStateChanged()
+    /**
+     * Lautstaerke beim Abspielen setzen (1-dB-Raster, 0..+40 dB). Loest keine Neuberechnung
+     * aus und macht das Projekt nicht ungespeichert: das Sonogramm bleibt, wie es ist.
+     */
+    fun setPlaybackGain(gainDb: Float) {
+        val neu = gainDb.roundToInt().toFloat().coerceIn(0f, WIEDERGABE_MAX_DB)
+        _state.update { it.copy(playbackGainDb = neu) }
     }
 
     /** Punkt hinzufuegen (automatisch nach Zeit sortiert). */
@@ -68,7 +70,7 @@ class VolumeManager(
         onStateChanged()
     }
 
-    /** Punkt loeschen. Der Modus bleibt an (die Grundverstaerkung gilt weiter). */
+    /** Punkt loeschen. Der Modus bleibt an. */
     fun removeVolumePoint(index: Int) {
         _state.update { state ->
             val points = state.volumeEnvelope.toMutableList()
@@ -80,9 +82,9 @@ class VolumeManager(
         onStateChanged()
     }
 
-    /** Zuruecksetzen: alle Punkte loeschen, Grundverstaerkung auf 0 dB. Der Modus bleibt an. */
+    /** Zuruecksetzen: alle Punkte der Export-Kurve loeschen. Der Modus bleibt an. */
     fun clearVolumeEnvelope() {
-        _state.update { it.copy(volumeEnvelope = emptyList(), selectedVolumeIndex = -1, baseGainDb = 0f) }
+        _state.update { it.copy(volumeEnvelope = emptyList(), selectedVolumeIndex = -1) }
         onEnvelopeModified()
         onStateChanged()
     }
@@ -92,7 +94,7 @@ class VolumeManager(
         _state.update { it.copy(selectedVolumeIndex = index) }
     }
 
-    /** Lautstaerke ein-/ausschalten (ohne Punkte oder Grundverstaerkung zu loeschen). */
+    /** Export-Kurve ein-/ausschalten (ohne Punkte zu loeschen). */
     fun toggleVolumeEnvelope() {
         _state.update { it.copy(volumeEnvelopeActive = !it.volumeEnvelopeActive) }
         onEnvelopeModified()
@@ -103,19 +105,18 @@ class VolumeManager(
      * State aus Projektdatei wiederherstellen. Aeltere Projekte konnten Punkte bis +6 dB
      * enthalten; sie werden auf 0 dB begrenzt.
      */
-    fun restoreFromProject(envelope: List<VolumePoint>, active: Boolean, baseGainDb: Float = 0f) {
+    fun restoreFromProject(envelope: List<VolumePoint>, active: Boolean) {
         _state.update {
             it.copy(
                 volumeEnvelope = envelope.map { p -> p.copy(gainDb = p.gainDb.coerceAtMost(0f)) },
                 volumeEnvelopeActive = active,
-                selectedVolumeIndex = -1,
-                baseGainDb = baseGainDb.coerceIn(0f, GRUNDVERSTAERKUNG_MAX_DB)
+                selectedVolumeIndex = -1
             )
         }
     }
 
-    /** State zuruecksetzen. */
+    /** Kurve zuruecksetzen (neue Aufnahme). Die Lautstaerke beim Abspielen bleibt. */
     fun reset() {
-        _state.value = State()
+        _state.update { State(playbackGainDb = it.playbackGainDb) }
     }
 }

@@ -107,9 +107,9 @@ Von einer Aufnahme mit mehreren Kanaelen wird ein Kanal geladen. Einstellungen â
 Lange Dateien werden beim Import nicht als Ganzes in den Speicher geladen. Sie werden in Abschnitte (Slices) geteilt, deren Laenge in den Einstellungen festgelegt ist.
 
 ### So geht's
-1. **Import-Button** (Ordnersymbol) in der Toolbar klicken: der Dialog "Importieren" erscheint
+1. **Import-Button** (Ordnersymbol) oder "Projekt oeffnen" in der Toolbar klicken: beide fuehren zum selben Dialog "Oeffnen / Importieren"
 2. Den Pfad einer Datei oder eines Ordners eintippen oder einfuegen, wie in der Adresszeile des Explorers. Anfuehrungszeichen ("Als Pfad kopieren"), `%USERPROFILE%` und `~` werden verstanden. Auch eine im Explorer kopierte Datei (Strg+C auf der Datei) laesst sich mit Strg+V oder "Einfuegen" einsetzen. Oder ueber "Datei..." bzw. "Ordner..." waehlen
-3. Der Dialog zeigt, was AMSEL erkannt hat und was geladen wird; mit "Importieren" oder Enter bestaetigen
+3. Der Dialog zeigt, was AMSEL erkannt hat und was geladen wird; mit "Oeffnen" oder Enter bestaetigen
 4. Alternativ **Drag & Drop**: Datei oder Ordner vom Explorer ins Programmfenster ziehen
 5. AMSEL berechnet automatisch das Uebersichts-Spektrogramm
 
