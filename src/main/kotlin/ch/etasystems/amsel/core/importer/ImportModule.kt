@@ -86,6 +86,7 @@ object PirolSessionModul : ImportModul {
 
     private const val SESSION = "session.json"
     private const val TABELLE = "recording.selections.txt"
+    private const val TRACK = "track.gpx"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     override fun plane(pfad: File): ImportPlan? = when {
@@ -131,6 +132,11 @@ object PirolSessionModul : ImportModul {
         segmente.filter { it in vorhanden }.forEach { schritte += ImportSchritt.AudioLaden(File(ordner, it)) }
         if (TABELLE in vorhanden) schritte += ImportSchritt.RavenTabelle(File(ordner, TABELLE))
         else hinweise += "Keine Tabelle $TABELLE: es kommen nur die Aufnahmen"
+        // Track nach der Tabelle: er braucht Datum und Startzeit der Aufnahmen, die die Tabelle setzt
+        if (TRACK in vorhanden) {
+            schritte += ImportSchritt.GpxTrack(File(ordner, TRACK))
+            hinweise += "Position der Aufnahmen aus $TRACK (Trackpunkt zur Startzeit)"
+        }
         val varianten = dateien.count { it.startsWith("recording.rescan-") && it.endsWith(".selections.txt") }
         if (varianten > 0) hinweise += "$varianten Rescan-Variante(n) vorhanden: geladen wird das Original; eine Variante laesst sich als Raven-Tabelle einlesen"
         if ("memos" in vorhanden) hinweise += "Sprach-Memos: der Pfad steht in der Notiz, abspielen geht noch nicht"

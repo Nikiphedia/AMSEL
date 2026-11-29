@@ -4,7 +4,7 @@ import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneOffset
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.abs
@@ -65,13 +65,20 @@ object GpxImporter {
      *
      * @param punkte    GPX-Punkte (aus lesePunkte())
      * @param datum     Aufnahmedatum z.B. "2026-04-15"
-     * @param uhrzeit   Aufnahmeuhrzeit z.B. "07:30" oder "07:30:00"
+     * @param uhrzeit   Aufnahmeuhrzeit z.B. "07:30" oder "07:30:00", Ortszeit (so legt AMSEL sie ab:
+     *                  PIROL-Tabelle, Merlin-Dateiname, Handeingabe); GPX-Zeiten sind UTC
+     * @param zone      Zeitzone der Aufnahmeuhrzeit
      * @return naechster Punkt oder null wenn kein Datum/Uhrzeit oder keine Punkte mit Zeitstempel
      */
-    fun findeNaechstenPunkt(punkte: List<GpxPunkt>, datum: String, uhrzeit: String): GpxZuordnung? {
+    fun findeNaechstenPunkt(
+        punkte: List<GpxPunkt>,
+        datum: String,
+        uhrzeit: String,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): GpxZuordnung? {
         if (datum.isBlank() || uhrzeit.isBlank()) return null
 
-        val aufnahmeZeit = parseAufnahmeZeit(datum, uhrzeit) ?: return null
+        val aufnahmeZeit = parseAufnahmeZeit(datum, uhrzeit, zone) ?: return null
         val mitZeit = punkte.filter { it.zeitpunkt != null }
         if (mitZeit.isEmpty()) return null
 
@@ -86,13 +93,13 @@ object GpxImporter {
         Instant.parse(iso)
     } catch (e: Exception) { null }
 
-    private fun parseAufnahmeZeit(datum: String, uhrzeit: String): Instant? = try {
+    private fun parseAufnahmeZeit(datum: String, uhrzeit: String, zone: ZoneId): Instant? = try {
         val d = LocalDate.parse(datum.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
         val zeitStr = uhrzeit.trim()
         val t = when (zeitStr.length) {
             5    -> LocalTime.parse(zeitStr, DateTimeFormatter.ofPattern("HH:mm"))
             else -> LocalTime.parse(zeitStr, DateTimeFormatter.ofPattern("HH:mm:ss"))
         }
-        d.atTime(t).toInstant(ZoneOffset.UTC)
+        d.atTime(t).atZone(zone).toInstant()
     } catch (e: Exception) { null }
 }

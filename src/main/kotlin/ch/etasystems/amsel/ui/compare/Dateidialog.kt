@@ -8,13 +8,15 @@ import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /**
- * Oeffnen-Dialog von Windows in der heutigen Form (mit Adresszeile, in die man einen Pfad
- * eintippt oder einfuegt). `java.awt.FileDialog` zeigt unter Windows nur die alte Form ohne
- * Adresszeile, darum oeffnet AMSEL den Dialog ueber die .NET-Klasse `OpenFileDialog` in
- * Windows PowerShell, die zu jedem Windows gehoert. Elternfenster ist das AMSEL-Fenster.
+ * Oeffnen- und Speichern-Dialog von Windows in der heutigen Form (mit Adresszeile, in die man
+ * einen Pfad eintippt oder einfuegt). `java.awt.FileDialog` zeigt unter Windows nur die alte
+ * Form ohne Adresszeile, `JFileChooser` ist kein Windows-Dialog. Darum oeffnet AMSEL den Dialog
+ * ueber die .NET-Klassen `OpenFileDialog`/`SaveFileDialog` in Windows PowerShell, die zu jedem
+ * Windows gehoert. Elternfenster ist das AMSEL-Fenster.
  *
- * Ordner: Ist [ordnerErlaubt], steht im Feld "Dateiname" der Platzhalter [ORDNER_PLATZHALTER].
- * Wer in einen Ordner wechselt (Adresszeile) und "Oeffnen" drueckt, bekommt diesen Ordner.
+ * Ordner: Ist beim Oeffnen `ordnerErlaubt`, steht im Feld "Dateiname" der Platzhalter
+ * [ORDNER_PLATZHALTER]. Wer in einen Ordner wechselt (Adresszeile) und "Oeffnen" drueckt,
+ * bekommt diesen Ordner.
  *
  * Laeuft PowerShell nicht, faellt AMSEL auf `java.awt.FileDialog` zurueck.
  */
@@ -26,6 +28,9 @@ object Dateidialog {
     /** Ein Eintrag der Typ-Auswahl: Name und Endungen ohne Punkt (leer = alle Dateien). */
     data class Filter(val name: String, val endungen: List<String>)
 
+    /** Ergebnis beim Speichern: gewaehlte Datei und Index des gewaehlten Typs (ab 0). */
+    data class Speicherziel(val datei: File, val filterIndex: Int)
+
     private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
     // Parameter kommen ueber Umgebungsvariablen, damit Pfade mit Sonderzeichen nicht gequotet werden muessen
@@ -34,17 +39,25 @@ object Dateidialog {
         [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.Application]::EnableVisualStyles()
-        ${'$'}d = New-Object System.Windows.Forms.OpenFileDialog
+        if (${'$'}env:AMSEL_DLG_ART -eq 'speichern') {
+            ${'$'}d = New-Object System.Windows.Forms.SaveFileDialog
+            ${'$'}d.OverwritePrompt = ${'$'}true
+            ${'$'}d.AddExtension = ${'$'}false
+            ${'$'}d.FileName = ${'$'}env:AMSEL_DLG_NAME
+        } else {
+            ${'$'}d = New-Object System.Windows.Forms.OpenFileDialog
+            ${'$'}d.Multiselect = (${'$'}env:AMSEL_DLG_MEHRERE -eq '1')
+            if (${'$'}env:AMSEL_DLG_ORDNER -eq '1') {
+                ${'$'}d.CheckFileExists = ${'$'}false
+                ${'$'}d.ValidateNames = ${'$'}false
+                ${'$'}d.FileName = ${'$'}env:AMSEL_DLG_PLATZHALTER
+            }
+        }
         ${'$'}d.Title = ${'$'}env:AMSEL_DLG_TITEL
         ${'$'}d.Filter = ${'$'}env:AMSEL_DLG_FILTER
-        ${'$'}d.Multiselect = (${'$'}env:AMSEL_DLG_MEHRERE -eq '1')
+        ${'$'}d.FilterIndex = [int]${'$'}env:AMSEL_DLG_FILTERINDEX
         ${'$'}d.DereferenceLinks = ${'$'}true
         ${'$'}d.RestoreDirectory = ${'$'}true
-        if (${'$'}env:AMSEL_DLG_ORDNER -eq '1') {
-            ${'$'}d.CheckFileExists = ${'$'}false
-            ${'$'}d.ValidateNames = ${'$'}false
-            ${'$'}d.FileName = ${'$'}env:AMSEL_DLG_PLATZHALTER
-        }
         if (${'$'}env:AMSEL_DLG_START -and (Test-Path -LiteralPath ${'$'}env:AMSEL_DLG_START -PathType Container)) {
             ${'$'}d.InitialDirectory = ${'$'}env:AMSEL_DLG_START
         }
@@ -59,23 +72,24 @@ object Dateidialog {
         ${'$'}r = if (${'$'}besitzer) { ${'$'}d.ShowDialog(${'$'}besitzer) } else { ${'$'}d.ShowDialog() }
         if (${'$'}besitzer) { ${'$'}besitzer.ReleaseHandle() }
         if (${'$'}r -eq [System.Windows.Forms.DialogResult]::OK) {
+            [Console]::Out.WriteLine('I:' + ${'$'}d.FilterIndex)
             foreach (${'$'}f in ${'$'}d.FileNames) { [Console]::Out.WriteLine('P:' + ${'$'}f) }
         }
         [Console]::Out.WriteLine('ENDE')
     """.trimIndent()
 
-    private fun filterText(filter: List<Filter>): String {
+    private fun filterText(filter: List<Filter>, alleAnhaengen: Boolean): String {
         val eintraege = filter.ifEmpty { listOf(Filter("Alle Dateien", emptyList())) }.map { f ->
             val muster = if (f.endungen.isEmpty()) "*.*" else f.endungen.joinToString(";") { "*.$it" }
             "${f.name}|$muster"
         }
-        // "Alle Dateien" immer anbieten, damit jede Datei waehlbar bleibt
-        return if (filter.any { it.endungen.isEmpty() }) eintraege.joinToString("|")
+        // Beim Oeffnen "Alle Dateien" immer anbieten, damit jede Datei waehlbar bleibt
+        return if (!alleAnhaengen || filter.isEmpty() || filter.any { it.endungen.isEmpty() }) eintraege.joinToString("|")
         else (eintraege + "Alle Dateien (*.*)|*.*").joinToString("|")
     }
 
     /**
-     * Zeigt den Dialog und wartet, bis er geschlossen ist (im Hintergrund, blockiert die Oberflaeche nicht).
+     * Oeffnen-Dialog; wartet, bis er geschlossen ist (im Hintergrund, blockiert die Oberflaeche nicht).
      * @return gewaehlte Dateien/Ordner; leer, wenn abgebrochen
      */
     suspend fun oeffnen(
@@ -87,36 +101,81 @@ object Dateidialog {
     ): List<File> = withContext(Dispatchers.IO) {
         if (windows) {
             val ergebnis = try {
-                ueberPowerShell(titel, startOrdner, filter, mehrere, ordnerErlaubt)
+                ueberPowerShell(
+                    mapOf(
+                        "AMSEL_DLG_ART" to "oeffnen",
+                        "AMSEL_DLG_TITEL" to titel,
+                        "AMSEL_DLG_FILTER" to filterText(filter, alleAnhaengen = true),
+                        "AMSEL_DLG_FILTERINDEX" to "1",
+                        "AMSEL_DLG_MEHRERE" to if (mehrere) "1" else "0",
+                        "AMSEL_DLG_ORDNER" to if (ordnerErlaubt) "1" else "0",
+                        "AMSEL_DLG_PLATZHALTER" to ORDNER_PLATZHALTER,
+                        "AMSEL_DLG_START" to startOrdner?.takeIf { it.isDirectory }?.absolutePath.orEmpty()
+                    )
+                )
             } catch (e: Exception) {
                 logger.warn("Windows-Dateidialog ueber PowerShell nicht verfuegbar: {}", e.message)
                 null
             }
-            if (ergebnis != null) return@withContext ergebnis
+            if (ergebnis != null) {
+                return@withContext ergebnis.second.map { datei ->
+                    // Platzhalter: der Nutzer wollte den Ordner selbst
+                    if (ordnerErlaubt && !datei.exists() && datei.name.equals(ORDNER_PLATZHALTER, ignoreCase = true)) {
+                        datei.parentFile ?: datei
+                    } else datei
+                }.distinct()
+            }
         }
-        withContext(Dispatchers.Main) { ueberAwt(titel, startOrdner, mehrere) }
+        withContext(Dispatchers.Main) { ueberAwt(titel, startOrdner, java.awt.FileDialog.LOAD, mehrere, null) }
     }
 
-    /** null = PowerShell lief nicht richtig (dann Rueckfall), sonst die Auswahl. */
-    private fun ueberPowerShell(
+    /**
+     * Speichern-Dialog mit Typ-Auswahl und Rueckfrage vor dem Ueberschreiben.
+     * Die Endung haengt AMSEL nicht an; das macht der Aufrufer passend zum gewaehlten Typ.
+     * @return Ziel oder null, wenn abgebrochen
+     */
+    suspend fun speichern(
         titel: String,
-        startOrdner: File?,
+        vorschlag: File,
         filter: List<Filter>,
-        mehrere: Boolean,
-        ordnerErlaubt: Boolean
-    ): List<File>? {
+        filterIndex: Int = 0
+    ): Speicherziel? = withContext(Dispatchers.IO) {
+        if (windows) {
+            val ergebnis = try {
+                ueberPowerShell(
+                    mapOf(
+                        "AMSEL_DLG_ART" to "speichern",
+                        "AMSEL_DLG_TITEL" to titel,
+                        "AMSEL_DLG_FILTER" to filterText(filter, alleAnhaengen = false),
+                        "AMSEL_DLG_FILTERINDEX" to (filterIndex + 1).toString(),
+                        "AMSEL_DLG_NAME" to vorschlag.name,
+                        "AMSEL_DLG_START" to vorschlag.absoluteFile.parentFile?.takeIf { it.isDirectory }?.absolutePath.orEmpty()
+                    )
+                )
+            } catch (e: Exception) {
+                logger.warn("Windows-Speicherdialog ueber PowerShell nicht verfuegbar: {}", e.message)
+                null
+            }
+            if (ergebnis != null) {
+                val datei = ergebnis.second.firstOrNull() ?: return@withContext null
+                return@withContext Speicherziel(datei, (ergebnis.first - 1).coerceIn(0, (filter.size - 1).coerceAtLeast(0)))
+            }
+        }
+        withContext(Dispatchers.Main) {
+            ueberAwt(titel, vorschlag.absoluteFile.parentFile, java.awt.FileDialog.SAVE, false, vorschlag.name)
+                .firstOrNull()?.let { Speicherziel(it, filterIndex) }
+        }
+    }
+
+    /** null = PowerShell lief nicht richtig (dann Rueckfall), sonst Filterindex (ab 1) und Auswahl. */
+    private fun ueberPowerShell(parameter: Map<String, String>): Pair<Int, List<File>>? {
         val kodiert = Base64.getEncoder().encodeToString(skript.toByteArray(Charsets.UTF_16LE))
         val pb = ProcessBuilder(
             "powershell.exe", "-NoProfile", "-NonInteractive", "-STA",
             "-ExecutionPolicy", "Bypass", "-EncodedCommand", kodiert
         )
         pb.environment().apply {
-            put("AMSEL_DLG_TITEL", titel)
-            put("AMSEL_DLG_FILTER", filterText(filter))
-            put("AMSEL_DLG_MEHRERE", if (mehrere) "1" else "0")
-            put("AMSEL_DLG_ORDNER", if (ordnerErlaubt) "1" else "0")
-            put("AMSEL_DLG_PLATZHALTER", ORDNER_PLATZHALTER)
-            put("AMSEL_DLG_START", startOrdner?.takeIf { it.isDirectory }?.absolutePath.orEmpty())
+            putAll(parameter)
             put("AMSEL_DLG_PID", ProcessHandle.current().pid().toString())
         }
         pb.redirectErrorStream(true)
@@ -128,20 +187,17 @@ object Dateidialog {
             logger.warn("PowerShell-Dateidialog ohne Abschluss: {}", zeilen.take(5).joinToString(" | "))
             return null
         }
-        return zeilen.filter { it.startsWith("P:") }.map { zeile ->
-            val datei = File(zeile.removePrefix("P:").trim())
-            // Platzhalter: der Nutzer wollte den Ordner selbst
-            if (ordnerErlaubt && !datei.exists() && datei.name.equals(ORDNER_PLATZHALTER, ignoreCase = true)) {
-                datei.parentFile ?: datei
-            } else datei
-        }.distinct()
+        val index = zeilen.firstOrNull { it.startsWith("I:") }?.removePrefix("I:")?.trim()?.toIntOrNull() ?: 1
+        val dateien = zeilen.filter { it.startsWith("P:") }.map { File(it.removePrefix("P:").trim()) }
+        return index to dateien
     }
 
     /** Rueckfall (nicht Windows oder PowerShell fehlt): AWT-Dialog, waehlt keine Ordner. */
-    private fun ueberAwt(titel: String, startOrdner: File?, mehrere: Boolean): List<File> {
-        val dialog = java.awt.FileDialog(null as java.awt.Frame?, titel, java.awt.FileDialog.LOAD)
+    private fun ueberAwt(titel: String, startOrdner: File?, modus: Int, mehrere: Boolean, name: String?): List<File> {
+        val dialog = java.awt.FileDialog(null as java.awt.Frame?, titel, modus)
         dialog.isMultipleMode = mehrere
         startOrdner?.takeIf { it.isDirectory }?.let { dialog.directory = it.path }
+        if (name != null) dialog.file = name
         dialog.isVisible = true
         return dialog.files.orEmpty().toList()
     }

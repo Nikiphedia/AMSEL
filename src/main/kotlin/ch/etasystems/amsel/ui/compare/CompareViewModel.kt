@@ -1737,16 +1737,15 @@ class CompareViewModel {
         }
     }
 
-    private fun showReportSaveDialog(title: String, defaultName: String, extension: String): File? {
-        val chooser = javax.swing.JFileChooser()
-        chooser.dialogTitle = title
-        chooser.selectedFile = File(defaultName)
-        chooser.fileFilter = javax.swing.filechooser.FileNameExtensionFilter(
-            "$extension-Dateien (*.${extension})", extension
-        )
-        val result = chooser.showSaveDialog(null)
-        if (result != javax.swing.JFileChooser.APPROVE_OPTION) return null
-        var file = chooser.selectedFile
+    private suspend fun showReportSaveDialog(title: String, defaultName: String, extension: String): File? {
+        // Startordner wie bisher beim JFileChooser: der Dokumente-Ordner
+        val start = javax.swing.filechooser.FileSystemView.getFileSystemView().defaultDirectory
+        val ziel = Dateidialog.speichern(
+            titel = title,
+            vorschlag = File(start, defaultName),
+            filter = listOf(Dateidialog.Filter("$extension-Dateien (*.${extension})", listOf(extension)))
+        ) ?: return null
+        var file = ziel.datei
         if (!file.name.endsWith(".$extension")) file = File(file.parent, "${file.name}.$extension")
         return file
     }

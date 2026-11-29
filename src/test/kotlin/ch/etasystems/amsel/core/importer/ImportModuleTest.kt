@@ -87,6 +87,12 @@ class ImportModuleTest {
             listOf("AudioLaden:recording.wav", "RavenTabelle:recording.selections.txt"),
             schritte(assertNotNull(ImportRegister.plane(o)))
         )
+        // Mit Track: der kommt nach der Tabelle (braucht Datum und Startzeit)
+        o.datei("track.gpx", "<gpx/>")
+        assertEquals(
+            listOf("AudioLaden:recording.wav", "RavenTabelle:recording.selections.txt", "GpxTrack:track.gpx"),
+            schritte(assertNotNull(ImportRegister.plane(o)))
+        )
         assertEquals(
             listOf("recording.wav", "recording-002.wav", "recording-010.wav"),
             PirolSessionModul.segmentNamen("{}", listOf("recording-010.wav", "recording-002.wav", "recording.wav", "track.gpx"))
@@ -107,23 +113,27 @@ class ImportModuleTest {
         val o = ordner()
         val archiv = zip(
             File(o, "Beispiel.zip"),
-            "session.json" to "{}", "recording.wav" to "RIFF", "recording.selections.txt" to ravenKopf, "memos/abc.wav" to "RIFF"
+            "session.json" to "{}", "recording.wav" to "RIFF", "recording.selections.txt" to ravenKopf, "memos/abc.wav" to "RIFF",
+            "track.gpx" to "<gpx/>"
         )
         val plan = assertNotNull(ImportRegister.plane(archiv))
         assertEquals(
-            listOf("Entpacken:Beispiel.zip", "AudioLaden:recording.wav", "RavenTabelle:recording.selections.txt"),
+            listOf("Entpacken:Beispiel.zip", "AudioLaden:recording.wav", "RavenTabelle:recording.selections.txt", "GpxTrack:track.gpx"),
             schritte(plan)
         )
         val entpacken = assertIs<ImportSchritt.Entpacken>(plan.schritte[0])
         assertEquals(File(o, "Beispiel"), entpacken.ziel)
         assertEquals(File(o, "Beispiel/recording.wav"), plan.schritte[1].datei)
 
-        assertEquals(4, ZipEntpacker.entpacke(archiv, entpacken.ziel))
+        assertEquals(5, ZipEntpacker.entpacke(archiv, entpacken.ziel))
         assertEquals("RIFF", File(o, "Beispiel/memos/abc.wav").readText())
         assertEquals(0, ZipEntpacker.entpacke(archiv, entpacken.ziel))        // nichts ueberschrieben
 
         val nochmal = assertNotNull(ImportRegister.plane(archiv))
-        assertEquals(listOf("AudioLaden:recording.wav", "RavenTabelle:recording.selections.txt"), schritte(nochmal))
+        assertEquals(
+            listOf("AudioLaden:recording.wav", "RavenTabelle:recording.selections.txt", "GpxTrack:track.gpx"),
+            schritte(nochmal)
+        )
 
         assertNull(ImportRegister.plane(zip(File(o, "anderes.zip"), "irgendwas.txt" to "x")))   // kein PIROL-Archiv
     }

@@ -86,6 +86,13 @@ fun CompareScreen(
     // Windows-Dateidialog laeuft im Hintergrund; solange er offen ist, oeffnet ein weiterer Klick keinen zweiten
     val dialogScope = rememberCoroutineScope()
     var dateidialogOffen by remember { mutableStateOf(false) }
+    fun mitDateidialog(block: suspend () -> Unit) {
+        if (dateidialogOffen) return
+        dateidialogOffen = true
+        dialogScope.launch {
+            try { block() } finally { dateidialogOffen = false }
+        }
+    }
     fun waehleDateien(
         titel: String,
         startOrdner: File? = null,
@@ -543,16 +550,19 @@ fun CompareScreen(
                 val suggestedName = if (ann != null && ann.label.isNotBlank()) {
                     ann.label.replace(Regex("[^a-zA-Z0-9_\\-äöüÄÖÜ ]"), "_") + bwSuffix + ".png"
                 } else "sonogramm_export${bwSuffix}.png"
-                val result = showExportDialog(suggestedName, isBatMode = uiState.detectedMode == "bat")
-                if (result != null) {
-                    val (file, type) = result
-                    when (type) {
-                        "wav" -> viewModel.exportAudio(file, format = "wav")
-                        "mp3" -> viewModel.exportAudio(file, format = "mp3")
-                        "flac" -> viewModel.exportAudio(file, format = "flac")
-                        "m4a" -> viewModel.exportAudio(file, format = "m4a")
-                        "wav10x" -> viewModel.exportAudio(file, format = "wav", timeStretch = 10)
-                        else -> viewModel.exportAnnotation(file)
+                val isBat = uiState.detectedMode == "bat"
+                mitDateidialog {
+                    val result = showExportDialog(suggestedName, isBatMode = isBat)
+                    if (result != null) {
+                        val (file, type) = result
+                        when (type) {
+                            "wav" -> viewModel.exportAudio(file, format = "wav")
+                            "mp3" -> viewModel.exportAudio(file, format = "mp3")
+                            "flac" -> viewModel.exportAudio(file, format = "flac")
+                            "m4a" -> viewModel.exportAudio(file, format = "m4a")
+                            "wav10x" -> viewModel.exportAudio(file, format = "wav", timeStretch = 10)
+                            else -> viewModel.exportAnnotation(file)
+                        }
                     }
                 }
             },
@@ -614,17 +624,20 @@ fun CompareScreen(
                 } else {
                     // Neues Projekt: Speicherort waehlen
                     val audioName = uiState.audioFile?.nameWithoutExtension ?: "projekt"
-                    val chooser = javax.swing.JFileChooser().apply {
-                        dialogTitle = "AMSEL-Projekt speichern"
-                        fileFilter = javax.swing.filechooser.FileNameExtensionFilter("AMSEL Projekt (*.amsel.json)", "json")
-                        selectedFile = java.io.File(uiState.audioFile?.parentFile ?: java.io.File("."), "$audioName.amsel.json")
-                    }
-                    if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                        var file = chooser.selectedFile
-                        if (!file.name.endsWith(".amsel.json")) {
-                            file = java.io.File(file.parentFile, file.nameWithoutExtension + ".amsel.json")
+                    val vorschlag = java.io.File(uiState.audioFile?.parentFile ?: java.io.File("."), "$audioName.amsel.json")
+                    mitDateidialog {
+                        val ziel = Dateidialog.speichern(
+                            titel = "AMSEL-Projekt speichern",
+                            vorschlag = vorschlag,
+                            filter = listOf(Dateidialog.Filter("AMSEL Projekt (*.amsel.json)", listOf("amsel.json")))
+                        )
+                        if (ziel != null) {
+                            var file = ziel.datei
+                            if (!file.name.endsWith(".amsel.json")) {
+                                file = java.io.File(file.parentFile, file.nameWithoutExtension + ".amsel.json")
+                            }
+                            viewModel.saveProjectManual(file)
                         }
-                        viewModel.saveProjectManual(file)
                     }
                 }
             },
@@ -664,19 +677,18 @@ fun CompareScreen(
                     val csvStartDir = lastExportDir
                         ?: csvSettings.resolvedExportDir()
                         ?: javax.swing.filechooser.FileSystemView.getFileSystemView().defaultDirectory
-                    val chooser = javax.swing.JFileChooser(csvStartDir).apply {
-                        dialogTitle = "Arten-CSV exportieren"
-                        fileFilter = FileNameExtensionFilter("CSV (*.csv)", "csv")
-                        selectedFile = File(
-                            csvStartDir,
-                            audioName.substringBeforeLast('.') + "_arten.csv"
+                    mitDateidialog {
+                        val ziel = Dateidialog.speichern(
+                            titel = "Arten-CSV exportieren",
+                            vorschlag = File(csvStartDir, audioName.substringBeforeLast('.') + "_arten.csv"),
+                            filter = listOf(Dateidialog.Filter("CSV (*.csv)", listOf("csv")))
                         )
-                    }
-                    if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                        var file = chooser.selectedFile
-                        if (!file.name.endsWith(".csv")) file = File(file.absolutePath + ".csv")
-                        lastExportDir = file.parentFile
-                        SpeciesCsvExporter.export(file, results, audioName)
+                        if (ziel != null) {
+                            var file = ziel.datei
+                            if (!file.name.endsWith(".csv")) file = File(file.absolutePath + ".csv")
+                            lastExportDir = file.parentFile
+                            SpeciesCsvExporter.export(file, results, audioName)
+                        }
                     }
                 }
             }
@@ -1526,61 +1538,37 @@ private var lastExportDir: File? = null
 private val ffmpegAvailable: Boolean get() = AudioExporter.ffmpegAvailable
 
 /** Rueckgabe: Datei + Typ ("png", "wav", "flac", "mp3", "wav10x") */
-private fun showExportDialog(suggestedName: String = "sonogramm_export.png", isBatMode: Boolean = false): Pair<File, String>? {
+private suspend fun showExportDialog(suggestedName: String = "sonogramm_export.png", isBatMode: Boolean = false): Pair<File, String>? {
     val exportSettings = ch.etasystems.amsel.data.SettingsStore.load()
     val startDir = lastExportDir
         ?: exportSettings.resolvedExportDir()
         ?: javax.swing.filechooser.FileSystemView.getFileSystemView().defaultDirectory
-    val pngFilter = FileNameExtensionFilter("Sonogramm (*.png)", "png")
-    val wavFilter = FileNameExtensionFilter("Audio WAV (*.wav)", "wav")
-    val mp3Filter = FileNameExtensionFilter("Audio MP3 (*.mp3)", "mp3")
-    val flacFilter = FileNameExtensionFilter("Audio FLAC (*.flac)", "flac")
-    val m4aFilter = FileNameExtensionFilter("Audio M4A/AAC (*.m4a)", "m4a")
-    val wav10xFilter = FileNameExtensionFilter("Audio WAV 10x Zeitdehnung (*.wav)", "wav")
 
-    // Filter-Typ-Zuordnung
-    val filterToType = mutableMapOf(
-        pngFilter to "png",
-        wavFilter to "wav"
-    )
-    if (ffmpegAvailable) {
-        filterToType[mp3Filter] = "mp3"
-        filterToType[flacFilter] = "flac"
-        filterToType[m4aFilter] = "m4a"
-    }
-    if (isBatMode) filterToType[wav10xFilter] = "wav10x"
-
-    val chooser = JFileChooser(startDir).apply {
-        dialogTitle = "Region exportieren"
-        addChoosableFileFilter(pngFilter)
-        addChoosableFileFilter(wavFilter)
+    // Typen in der Reihenfolge der Auswahl im Dialog: Typ, Name, Endung
+    val typen = buildList {
+        add(Triple("png", "Sonogramm (*.png)", "png"))
+        add(Triple("wav", "Audio WAV (*.wav)", "wav"))
         if (ffmpegAvailable) {
-            addChoosableFileFilter(flacFilter)
-            addChoosableFileFilter(m4aFilter)
-            addChoosableFileFilter(mp3Filter)
+            add(Triple("flac", "Audio FLAC (*.flac)", "flac"))
+            add(Triple("m4a", "Audio M4A/AAC (*.m4a)", "m4a"))
+            add(Triple("mp3", "Audio MP3 (*.mp3)", "mp3"))
         }
-        if (isBatMode) addChoosableFileFilter(wav10xFilter)
-        fileFilter = pngFilter
-        isAcceptAllFileFilterUsed = false
-        selectedFile = File(startDir, suggestedName)
+        if (isBatMode) add(Triple("wav10x", "Audio WAV 10x Zeitdehnung (*.wav)", "wav"))
     }
-    chooser.addPropertyChangeListener("fileFilterChanged") {
-        val current = chooser.selectedFile ?: return@addPropertyChangeListener
-        val baseName = current.nameWithoutExtension
-        val type = filterToType[chooser.fileFilter] ?: "png"
-        val newExt = if (type == "wav10x") "wav" else type
-        chooser.selectedFile = File(current.parentFile, "$baseName.$newExt")
+    val ziel = Dateidialog.speichern(
+        titel = "Region exportieren",
+        vorschlag = File(startDir, suggestedName),
+        filter = typen.map { Dateidialog.Filter(it.second, listOf(it.third)) }
+    ) ?: return null
+    val (type, _, ext) = typen.getOrElse(ziel.filterIndex) { typen[0] }
+    // Endung passend zum gewaehlten Typ: eine andere Export-Endung ersetzen, sonst anhaengen
+    var file = ziel.datei
+    if (!file.name.endsWith(".$ext", ignoreCase = true)) {
+        val basis = if (file.extension.lowercase() in typen.map { it.third }) file.nameWithoutExtension else file.name
+        file = File(file.absoluteFile.parentFile, "$basis.$ext")
     }
-    return if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-        var file = chooser.selectedFile
-        val type = filterToType[chooser.fileFilter] ?: "png"
-        val ext = if (type == "wav10x") "wav" else type
-        if (!file.name.endsWith(".$ext")) {
-            file = File(file.absolutePath + ".$ext")
-        }
-        lastExportDir = file.parentFile
-        Pair(file, type)
-    } else null
+    lastExportDir = file.parentFile
+    return Pair(file, type)
 }
 
 // ════════════════════════════════════════════════════════════════════
