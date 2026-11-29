@@ -15,6 +15,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ch.etasystems.amsel.core.classifier.BirdNetBridge
 import ch.etasystems.amsel.core.classifier.EmbeddingExtractor
+import ch.etasystems.amsel.core.classifier.GpuInferenz
+import ch.etasystems.amsel.core.classifier.InferenzWunsch
 import ch.etasystems.amsel.core.classifier.OnnxBirdNetV3
 import ch.etasystems.amsel.core.similarity.OnnxSimilarityMetric
 import ch.etasystems.amsel.core.spectrogram.FftSize
@@ -101,6 +103,10 @@ fun UnifiedSettingsDialog(
     var confText by remember { mutableStateOf("%.2f".format(settings.birdnetMinConf)) }
     var birdnetUseFiltered by remember { mutableStateOf(settings.birdnetUseFiltered) }
     var birdnetSkipSilence by remember { mutableStateOf(settings.birdnetSkipSilence) }
+    var gpuInferenz by remember { mutableStateOf(settings.gpuInferenz) }
+    var gpuOrdner by remember { mutableStateOf(settings.gpuBibliothekOrdner) }
+    var gpuZustand by remember { mutableStateOf(GpuInferenz.zustand) }
+    var gpuPrueftGerade by remember { mutableStateOf(false) }
     var prerollStr by remember { mutableStateOf("%.0f".format(settings.eventPrerollSec)) }
     var postrollStr by remember { mutableStateOf("%.0f".format(settings.eventPostrollSec)) }
     var soloPrerollStr by remember { mutableStateOf("%.0f".format(settings.soloPrerollSec)) }
@@ -265,6 +271,24 @@ fun UnifiedSettingsDialog(
                             onBirdnetUseFilteredChanged = { birdnetUseFiltered = it },
                             birdnetSkipSilence = birdnetSkipSilence,
                             onBirdnetSkipSilenceChanged = { birdnetSkipSilence = it },
+                            gpuInferenz = gpuInferenz,
+                            onGpuInferenzChanged = { gpuInferenz = it },
+                            gpuOrdner = gpuOrdner,
+                            onGpuOrdnerChanged = { gpuOrdner = it },
+                            gpuZustand = gpuZustand,
+                            gpuPrueftGerade = gpuPrueftGerade,
+                            onGpuPruefen = {
+                                gpuPrueftGerade = true
+                                scope.launch {
+                                    // Probe mit den Werten im Dialog, unabhaengig vom laufenden Klassifikator
+                                    val fehler = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        val probe = OnnxBirdNetV3(inferenzWunsch = InferenzWunsch(true, gpuOrdner.trim().trim('"')))
+                                        try { probe.pruefen() } finally { probe.close() }
+                                    }
+                                    gpuZustand = GpuInferenz.zustand + (fehler?.let { " - $it" } ?: "")
+                                    gpuPrueftGerade = false
+                                }
+                            },
                             sliceLengthMin = sliceLengthMin,
                             onSliceLengthChanged = { sliceLengthMin = it },
                             sliceOverlapSec = sliceOverlapSec,
@@ -404,6 +428,8 @@ fun UnifiedSettingsDialog(
                             birdnetMinConf = conf,
                             birdnetUseFiltered = birdnetUseFiltered,
                             birdnetSkipSilence = birdnetSkipSilence,
+                            gpuInferenz = gpuInferenz,
+                            gpuBibliothekOrdner = gpuOrdner.trim().trim('"'),
                             eventPrerollSec = preroll.coerceIn(0f, 60f),
                             eventPostrollSec = postroll.coerceIn(0f, 120f),
                             soloPrerollSec = soloPreroll.coerceIn(0f, 60f),

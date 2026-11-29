@@ -92,6 +92,9 @@ fun SonogramToolbar(
     // Stapelverarbeitung
     onStapel: () -> Unit = {},
     stapelOffen: Boolean = false,
+    // Artenuebersicht ueber viele Projekte
+    onArten: () -> Unit = {},
+    artenOffen: Boolean = false,
     // Report (U4)
     onExportReport: () -> Unit = {},
     // Arten-CSV (AP-4)
@@ -182,6 +185,7 @@ fun SonogramToolbar(
             Menue("Analyse") { zu ->
                 Eintrag("Scan (BirdNET)...", kurz = "F5", enabled = hasAudio, zu = zu, onClick = onDetectEvents)
                 Eintrag("Stapelverarbeitung...", haken = stapelOffen, zu = zu, onClick = onStapel)
+                Eintrag("Artenuebersicht (viele Projekte)...", haken = artenOffen, zu = zu, onClick = onArten)
                 HorizontalDivider()
                 Eintrag("Referenz-Sonogramme laden", enabled = hasAudio && hasActiveAnnotation, zu = zu, onClick = onSearch)
                 Eintrag("Referenz-Zeitachse koppeln", enabled = hasSelectedReference, haken = isSyncMode, zu = zu, onClick = onSync)

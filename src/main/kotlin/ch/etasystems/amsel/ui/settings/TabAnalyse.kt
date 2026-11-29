@@ -31,6 +31,20 @@ private val ANALYSE_PRESETS = listOf(
     AnalysePreset("Fledermaeuse", ComparisonAlgorithm.ONNX_EFFICIENTNET, 0.15f, 0.2f, 0.2f, 1.0f, 5f),
 )
 
+/** Anleitung fuer die GPU-Option. AMSEL liefert CUDA und cuDNN nicht mit: die Installation von NVIDIA bleibt aktualisierbar. */
+private val GPU_ANLEITUNG = """
+Nur NVIDIA-Grafikkarten (CUDA). AMD und Intel rechnen auf dem Prozessor.
+
+1. NVIDIA-Treiber aktuell halten (NVIDIA App).
+2. CUDA Toolkit 13 installieren: developer.nvidia.com/cuda-downloads. Der Installer setzt CUDA_PATH.
+3. cuDNN 9 fuer CUDA 13 installieren: developer.nvidia.com/cudnn (Windows, x86_64, Installer).
+4. Feld oben leer lassen: AMSEL sucht cuDNN unter C:\Program Files\NVIDIA\CUDNN und nimmt die neueste Version, auch nach einem Update.
+   cuDNN anderswo (z.B. aus dem ZIP-Archiv): den Ordner mit cudnn64_9.dll eintragen.
+5. "GPU pruefen" klicken. Steht dort "GPU (CUDA)", rechnet der naechste Scan auf der Grafikkarte.
+
+Fehlt etwas oder passt die Version nicht, rechnet AMSEL wie bisher auf dem Prozessor und nennt hier den Grund.
+""".trimIndent()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TabAnalyse(
@@ -56,6 +70,13 @@ internal fun TabAnalyse(
     onBirdnetUseFilteredChanged: (Boolean) -> Unit = {},
     birdnetSkipSilence: Boolean = false,
     onBirdnetSkipSilenceChanged: (Boolean) -> Unit = {},
+    gpuInferenz: Boolean = false,
+    onGpuInferenzChanged: (Boolean) -> Unit = {},
+    gpuOrdner: String = "",
+    onGpuOrdnerChanged: (String) -> Unit = {},
+    gpuZustand: String = "CPU",
+    gpuPrueftGerade: Boolean = false,
+    onGpuPruefen: () -> Unit = {},
     importKanal: Int = 0,
     onImportKanalChanged: (Int) -> Unit = {},
     sliceLengthMin: Float = 10f,
@@ -146,6 +167,48 @@ internal fun TabAnalyse(
                 Text("Stille Abschnitte ueberspringen", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "Abschnitte unter -50 dBFS werden nicht analysiert. Spart Zeit, verwirft aber leise Feldaufnahmen ganz. Empfohlen: aus.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = gpuInferenz,
+                onCheckedChange = { onGpuInferenzChanged(it) }
+            )
+            Column {
+                Text("Auf der Grafikkarte rechnen (NVIDIA, CUDA)", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Etwa 4x schneller und weniger Prozessorlast. Braucht CUDA 13 und cuDNN 9. " +
+                        "Fehlt etwas, rechnet AMSEL wie bisher auf dem Prozessor.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (gpuInferenz) {
+            OutlinedTextField(
+                value = gpuOrdner,
+                onValueChange = onGpuOrdnerChanged,
+                label = { Text("Ordner mit cudnn64_9.dll (leer = automatisch suchen)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onGpuPruefen, enabled = !gpuPrueftGerade) {
+                    Text(if (gpuPrueftGerade) "Pruefe..." else "GPU pruefen")
+                }
+                Text(
+                    "Rechnet auf: $gpuZustand",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            ExpandableSection(title = "Anleitung: Grafikkarte einbinden") {
+                Text(
+                    GPU_ANLEITUNG,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

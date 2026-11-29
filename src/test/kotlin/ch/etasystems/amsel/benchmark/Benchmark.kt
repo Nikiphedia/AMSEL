@@ -2,6 +2,8 @@ package ch.etasystems.amsel.benchmark
 
 import ch.etasystems.amsel.core.audio.AudioDecoder
 import ch.etasystems.amsel.core.classifier.ClassifierResult
+import ch.etasystems.amsel.core.classifier.GpuInferenz
+import ch.etasystems.amsel.core.classifier.InferenzWunsch
 import ch.etasystems.amsel.core.classifier.OnnxBirdNetV3
 import ch.etasystems.amsel.core.similarity.CosineSimilarityMetric
 import ch.etasystems.amsel.core.similarity.RecordingInfo
@@ -203,7 +205,11 @@ fun main(args: Array<String>) {
             exitProcess(2)
         }
         println("Modell: ${modell.first.absolutePath}")
-        OnnxBirdNetV3(modell.first.absolutePath, modell.second.absolutePath)
+        // --gpu oder --gpu=<Ordner mit cuDNN>: GPU statt Einstellung; --cpu: CPU erzwingen
+        val wunsch = args.firstOrNull { it == "--gpu" || it.startsWith("--gpu=") }
+            ?.let { InferenzWunsch(true, it.substringAfter("=", "")) }
+            ?: if ("--cpu" in args) InferenzWunsch(false) else null
+        OnnxBirdNetV3(modell.first.absolutePath, modell.second.absolutePath, inferenzWunsch = wunsch)
     }
     println("Modellart: ${classifier.adapter.art}, ${classifier.speciesCount} Arten")
     if (vergleich != null) {
@@ -257,7 +263,9 @@ fun main(args: Array<String>) {
         val stats = classifier.lastClassifyStats
         println("Scan: ${ms(scanNs)} ms, RTF ${String.format(Locale.US, "%.1f", rtf)}, ${treffer.size} Treffer, " +
             "${stats?.classifiedChunks} von ${stats?.totalChunks} Fenstern gerechnet (Rest als Stille uebersprungen)")
-        trefferSchreiben(File(ausgabe, "treffer_${langdatei.nameWithoutExtension}_gain${gainDb.toInt()}_kanal$kanal${if (modellName != null) "_" + classifier.adapter.art else ""}.csv"), treffer)
+        println("Gerechnet auf: ${GpuInferenz.zustand}, Inferenz ${String.format(Locale.US, "%.0f", stats?.inferenzMs ?: 0.0)} ms")
+        val geraet = if (GpuInferenz.zustand.startsWith("GPU")) "_gpu" else ""
+        trefferSchreiben(File(ausgabe, "treffer_${langdatei.nameWithoutExtension}_gain${gainDb.toInt()}_kanal$kanal${if (modellName != null) "_" + classifier.adapter.art else ""}$geraet.csv"), treffer)
 
         // --- Aehnlichkeitssuche (nur offline, nur wenn lokale Features vorhanden) ---
         val provider = ReferenceLibraryFeatureProvider(ReferenceLibrary())

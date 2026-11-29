@@ -31,6 +31,8 @@ jcodec = { module = "org.jcodec:jcodec", version = "0.2.5" }
 
 # ONNX Runtime (fuer zukuenftige EfficientNet-basierte Vergleiche)
 onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version = "1.31.0" }
+# Gleiche API mit CUDA-Provider (NVIDIA), enthaelt auch die CPU; ca. 400 MB statt 40 MB
+onnxruntime-gpu = { module = "com.microsoft.onnxruntime:onnxruntime_gpu", version = "1.31.0" }
 
 # PDF-Export (U4)
 pdfbox = { module = "org.apache.pdfbox:pdfbox", version = "3.0.8" }

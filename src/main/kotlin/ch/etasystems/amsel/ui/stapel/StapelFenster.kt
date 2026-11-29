@@ -44,6 +44,7 @@ import ch.etasystems.amsel.core.importer.ImportRegister
 import ch.etasystems.amsel.core.importer.StapelArt
 import ch.etasystems.amsel.core.importer.StapelEintrag
 import ch.etasystems.amsel.core.importer.StapelSuche
+import ch.etasystems.amsel.core.importer.Vorauslesen
 import ch.etasystems.amsel.data.ModelEntry
 import ch.etasystems.amsel.data.ModelRegistry
 import ch.etasystems.amsel.data.SettingsStore
@@ -172,35 +173,51 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
         antwortFuerAlle = null
         fuerAlle = false
         zeilen.forEach { it.stand = Stand.WARTET; it.meldung = "" }
+        // Der Scan stellt das gewaehlte Modell als aktives ein; nach dem Lauf wieder das vorherige
+        val vorherigesModell = SettingsStore.load().activeModelFilename
+        fun scannenFuer(e: StapelEintrag) = when (e.art) {
+            StapelArt.PIROL_SESSION -> pirolScannen
+            StapelArt.AUFNAHME -> aufnahmenScannen
+            StapelArt.SITTA_AUFNAHME -> sitta == SittaVorgehen.SCANNEN || sitta == SittaVorgehen.BEIDES
+        }
+        fun tabellenFuer(e: StapelEintrag) = e.art == StapelArt.SITTA_AUFNAHME &&
+            (sitta == SittaVorgehen.TABELLEN || sitta == SittaVorgehen.BEIDES)
+        fun ladenFuer(e: StapelEintrag) = when (e.art) {
+            StapelArt.PIROL_SESSION -> pirolImportieren || pirolScannen
+            StapelArt.AUFNAHME -> aufnahmenScannen
+            StapelArt.SITTA_AUFNAHME -> scannenFuer(e) || tabellenFuer(e)
+        }
         lauf = scope.launch {
-            for (z in zeilen) {
+          // Liest den naechsten Eintrag von der Platte, waehrend der aktuelle gescannt wird
+          var vorauslesen: kotlinx.coroutines.Job? = null
+          try {
+            for ((i, z) in zeilen.withIndex()) {
                 if (abbrechen) break
                 val e = z.eintrag
-                val scannen = when (e.art) {
-                    StapelArt.PIROL_SESSION -> pirolScannen
-                    StapelArt.AUFNAHME -> aufnahmenScannen
-                    StapelArt.SITTA_AUFNAHME -> sitta == SittaVorgehen.SCANNEN || sitta == SittaVorgehen.BEIDES
-                }
-                val tabellen = e.art == StapelArt.SITTA_AUFNAHME &&
-                    (sitta == SittaVorgehen.TABELLEN || sitta == SittaVorgehen.BEIDES)
-                val laden = when (e.art) {
-                    StapelArt.PIROL_SESSION -> pirolImportieren || pirolScannen
-                    StapelArt.AUFNAHME -> aufnahmenScannen
-                    StapelArt.SITTA_AUFNAHME -> scannen || tabellen
-                }
+                val scannen = scannenFuer(e)
+                val tabellen = tabellenFuer(e)
+                val laden = ladenFuer(e)
                 if (!laden) {
                     z.stand = Stand.UEBERSPRUNGEN
                     z.meldung = "nicht gewaehlt"
                     continue
                 }
                 z.stand = Stand.LAEUFT
+                val beginn = System.nanoTime()
                 try {
                     val plan = withContext(Dispatchers.IO) { ImportRegister.plane(e.pfad) }
                     if (plan == null) {
                         z.stand = Stand.FEHLER; z.meldung = "AMSEL kann das nicht laden"; continue
                     }
                     z.meldung = "laden..."
-                    if (!viewModel.stapelLaden(plan)) {
+                    // Ein noch laufendes Vorauslesen (dieser Eintrag) beenden: der Import liest jetzt selbst
+                    vorauslesen?.cancel()
+                    val geladen = viewModel.stapelLaden(plan)
+                    // Erst nach dem Laden starten, damit es nicht mit dem Import um die Platte konkurriert
+                    zeilen.drop(i + 1).firstOrNull { ladenFuer(it.eintrag) }?.let { naechste ->
+                        vorauslesen = launch { Vorauslesen.lese(Vorauslesen.dateien(naechste.eintrag)) }
+                    }
+                    if (!geladen) {
                         z.stand = Stand.FEHLER; z.meldung = "Laden fehlgeschlagen (siehe Statuszeile)"; continue
                     }
                     val name = viewModel.stapelDateiName() ?: e.pfad.name
@@ -229,6 +246,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                     val tabelle = viewModel.stapelSpeichern(ravenDaneben && (gescannt || tabellen))
                     if (tabelle != null) teile += tabelle.name
                     teile += "Projekt gespeichert"
+                    teile += String.format(java.util.Locale.US, "%.1f s", (System.nanoTime() - beginn) / 1e9)
                     z.stand = Stand.FERTIG
                     z.meldung = teile.joinToString(", ")
                 } catch (ex: kotlinx.coroutines.CancellationException) {
@@ -238,6 +256,11 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                     z.meldung = ex.message ?: ex.toString()
                 }
             }
+          } finally {
+            vorauslesen?.cancel()
+            val s = SettingsStore.load()
+            if (s.activeModelFilename != vorherigesModell) SettingsStore.save(s.copy(activeModelFilename = vorherigesModell))
+          }
         }
     }
 

@@ -34,8 +34,9 @@ dependencies {
     implementation(libs.mp3spi)
     implementation(libs.jcodec)
 
-    // ONNX Runtime (EfficientNet Embedding)
-    implementation(libs.onnxruntime)
+    // ONNX Runtime: Vorgabe mit CUDA-Provider (GPU-Option in den Einstellungen, sonst CPU).
+    // Schlanker Build ohne GPU (ca. 360 MB kleiner): gradlew packageMsi -PnurCpu=true
+    if (findProperty("nurCpu") == "true") implementation(libs.onnxruntime) else implementation(libs.onnxruntime.gpu)
 
     // PDF-Export (U4)
     implementation(libs.pdfbox)

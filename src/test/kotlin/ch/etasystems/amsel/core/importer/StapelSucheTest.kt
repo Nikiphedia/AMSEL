@@ -47,6 +47,20 @@ class StapelSucheTest {
     }
 
     @Test
+    fun `alte Ortung ohne Zusatz faellt weg, wenn die neue daneben liegt`() {
+        val t = listOf(
+            File("20261019T060632Z-401005.Table.1.selections.txt"),
+            File("20261019T060632Z-401005-ortung.Table.1.selections.txt"),
+            File("20261019T060632Z-401005-klassifizierung.Table.1.selections.txt"),
+            File("20261019T070000Z-401005.Table.1.selections.txt")              // ohne neue Ortung: bleibt
+        )
+        assertEquals(
+            listOf("20261019T060632Z-401005-ortung", "20261019T060632Z-401005-klassifizierung", "20261019T070000Z-401005"),
+            StapelSuche.ohneAlteOrtung(t).map { it.name.substringBefore(".Table.") }
+        )
+    }
+
+    @Test
     fun `Beginn aus session json und Sitta-Name`() {
         // startedAt traegt die Ortszeit mit Offset: diese Uhrzeit gilt
         assertEquals(

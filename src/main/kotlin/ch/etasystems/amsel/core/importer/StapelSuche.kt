@@ -56,6 +56,16 @@ object StapelSuche {
         return "Begin File" in spalten && "File Offset (s)" in spalten
     }
 
+    /**
+     * Aeltere Sitta-Ortung ohne Zusatz (`<chunk>.Table.1.selections.txt`) auslassen, wenn daneben
+     * die neue `<chunk>-ortung.Table.1.selections.txt` liegt: sonst kaeme jede Ortung fast doppelt.
+     */
+    internal fun ohneAlteOrtung(tabellen: List<File>): List<File> {
+        fun stamm(f: File) = f.name.substringBefore(".Table.", f.nameWithoutExtension).lowercase()
+        val staemme = tabellen.map { stamm(it) }.toSet()
+        return tabellen.filter { "${stamm(it)}-ortung" !in staemme }
+    }
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val SITTA_ZEIT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
 
@@ -87,7 +97,7 @@ object StapelSuche {
                 return
             }
             val inhalt = o.listFiles()?.sortedBy { it.name.lowercase() }.orEmpty()
-            val sittaTabellen by lazy { inhalt.filter { istSittaTabelle(it) } }
+            val sittaTabellen by lazy { ohneAlteOrtung(inhalt.filter { istSittaTabelle(it) }) }
             for (f in inhalt.filter { it.isFile }) {
                 when {
                     f.extension.lowercase() in AUDIO_ENDUNGEN ->

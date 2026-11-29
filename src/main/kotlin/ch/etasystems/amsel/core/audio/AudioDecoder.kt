@@ -615,19 +615,29 @@ object AudioDecoder {
         private fun unsupported(format: AudioFormat): Nothing =
             throw IllegalArgumentException("PCM-Format nicht unterstützt: $format")
 
+        /** Zwischenspeicher fuer einen Kanal eines Blocks (Mittelwert, Kanalwahl). */
+        private var kanalPuffer = FloatArray(0)
+
+        private fun puffer(frames: Int): FloatArray {
+            if (kanalPuffer.size < frames) kanalPuffer = FloatArray(frames)
+            return kanalPuffer
+        }
+
         fun convert(bytes: ByteArray, frames: Int, dst: FloatArray, dstOffset: Int) {
             if (channels == 1) {
-                for (f in 0 until frames) dst[dstOffset + f] = sample(bytes, f * frameSize)
+                kanal(bytes, 0, frames, dst, dstOffset)
             } else if (kanalIndex >= 0) {
-                val versatz = kanalIndex * bytesPerSample
-                for (f in 0 until frames) dst[dstOffset + f] = sample(bytes, f * frameSize + versatz)
+                kanal(bytes, kanalIndex, frames, dst, dstOffset)
             } else {
-                for (f in 0 until frames) {
-                    val base = f * frameSize
-                    var sum = 0f
-                    for (ch in 0 until channels) sum += sample(bytes, base + ch * bytesPerSample)
-                    dst[dstOffset + f] = sum / channels
+                // Kanal fuer Kanal aufsummieren: gleiche Reihenfolge der Additionen wie Frame fuer Frame,
+                // also bitgleiches Ergebnis
+                val p = puffer(frames)
+                dst.fill(0f, dstOffset, dstOffset + frames)  // wie sum = 0f (auch -0.0 wird +0.0)
+                for (ch in 0 until channels) {
+                    kanal(bytes, ch, frames, p, 0)
+                    for (f in 0 until frames) dst[dstOffset + f] += p[f]
                 }
+                for (f in 0 until frames) dst[dstOffset + f] /= channels
             }
         }
 
@@ -636,18 +646,59 @@ object AudioDecoder {
          * [vorher] traegt das letzte Sample je Kanal ueber Blockgrenzen.
          */
         fun energieJeKanal(bytes: ByteArray, frames: Int, energie: DoubleArray, vorher: FloatArray) {
+            val p = puffer(frames)
             for (ch in 0 until channels) {
-                val versatz = ch * bytesPerSample
+                kanal(bytes, ch, frames, p, 0)
                 var letzter = vorher[ch]
                 var summe = 0.0
                 for (f in 0 until frames) {
-                    val v = sample(bytes, f * frameSize + versatz)
+                    val v = p[f]
                     val d = v - letzter
                     summe += d * d
                     letzter = v
                 }
                 energie[ch] += summe
                 vorher[ch] = letzter
+            }
+        }
+
+        /**
+         * Kanal [ch] eines Blocks nach [dst] ab [dstOffset]. Die Formatwahl steht ausserhalb der Schleife:
+         * ein Aufruf von [sample] je Sample wird von der JVM nicht eingebettet und kostete gemessen
+         * ueber die Haelfte der Importzeit (4 Kanaele, 24 Bit). Gleiche Formeln wie [sample], also bitgleich.
+         * Seltene Formate (8 Bit, Big Endian, 64 Bit Float) gehen den langsamen Weg ueber [sample].
+         */
+        private fun kanal(b: ByteArray, ch: Int, frames: Int, dst: FloatArray, dstOffset: Int) {
+            var o = ch * bytesPerSample
+            val schritt = frameSize
+            var d = dstOffset
+            val ende = dstOffset + frames
+            if (bigEndian) {
+                while (d < ende) { dst[d++] = sample(b, o); o += schritt }
+                return
+            }
+            when (kind) {
+                Kind.S16 -> while (d < ende) {
+                    dst[d++] = ((b[o + 1].toInt() shl 8) or (b[o].toInt() and 0xFF)) / 32768f
+                    o += schritt
+                }
+                Kind.S24 -> while (d < ende) {
+                    dst[d++] = ((b[o + 2].toInt() shl 16) or ((b[o + 1].toInt() and 0xFF) shl 8) or (b[o].toInt() and 0xFF)) / 8388608f
+                    o += schritt
+                }
+                Kind.S32 -> while (d < ende) {
+                    val v = (b[o + 3].toInt() shl 24) or ((b[o + 2].toInt() and 0xFF) shl 16) or
+                        ((b[o + 1].toInt() and 0xFF) shl 8) or (b[o].toInt() and 0xFF)
+                    dst[d++] = (v / 2147483648.0).toFloat()
+                    o += schritt
+                }
+                Kind.F32 -> while (d < ende) {
+                    val v = (b[o + 3].toInt() shl 24) or ((b[o + 2].toInt() and 0xFF) shl 16) or
+                        ((b[o + 1].toInt() and 0xFF) shl 8) or (b[o].toInt() and 0xFF)
+                    dst[d++] = Float.fromBits(v)
+                    o += schritt
+                }
+                else -> while (d < ende) { dst[d++] = sample(b, o); o += schritt }
             }
         }
 

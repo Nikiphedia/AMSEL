@@ -118,11 +118,14 @@ fun KartenFenster(
     /** Modellvergleich: Punkte nach Modell gefaerbt, je Modell ein- und ausblendbar */
     nachModell: Boolean = false,
     /** Anfang und Position je Datei (fuer Erkennungen ohne eigene Position) */
-    ladeDateiOrte: suspend () -> Map<String, DateiOrt> = { emptyMap() }
+    ladeDateiOrte: suspend () -> Map<String, DateiOrt> = { emptyMap() },
+    /** Fertige Punkte statt der Erkennungen aus [quelle] (z.B. Artenuebersicht); Klick liefert deren annotationId */
+    festePunkte: List<KartenPunkt>? = null,
+    titel: String = "AMSEL — Karte"
 ) {
     Window(
         onCloseRequest = onSchliessen,
-        title = "AMSEL — Karte",
+        title = titel,
         state = rememberWindowState(size = DpSize(960.dp, 720.dp)),
         // Space = Abspielen/Pause wie im Hauptfenster (gewaehlte Beobachtung mit Vor-/Nachlauf)
         onPreviewKeyEvent = { e ->
@@ -135,7 +138,7 @@ fun KartenFenster(
     ) {
         AmselTheme {
             Surface(modifier = Modifier.fillMaxSize()) {
-                KartenInhalt(quelle, onZeigeAnnotation, nachModell, ladeDateiOrte)
+                KartenInhalt(quelle, onZeigeAnnotation, nachModell, ladeDateiOrte, festePunkte)
             }
         }
     }
@@ -147,7 +150,8 @@ private fun KartenInhalt(
     quelle: CompareViewModel.KartenQuelle,
     onZeigeAnnotation: (String) -> Unit,
     nachModell: Boolean,
-    ladeDateiOrte: suspend () -> Map<String, DateiOrt>
+    ladeDateiOrte: suspend () -> Map<String, DateiOrt>,
+    festePunkte: List<KartenPunkt>?
 ) {
     var grundlage by remember { mutableStateOf(Kartengrundlage.SWISSTOPO_KARTE) }
     var zoom by remember { mutableStateOf(8) }
@@ -167,8 +171,8 @@ private fun KartenInhalt(
         tracks = withContext(Dispatchers.IO) { KartenDaten.tracks(quelle.dateien) }
         dateiOrte = ladeDateiOrte()
     }
-    val allePunkte = remember(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte) {
-        KartenDaten.punkte(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte, quelle.dateien)
+    val allePunkte = remember(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte, festePunkte) {
+        festePunkte ?: KartenDaten.punkte(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte, quelle.dateien)
     }
     // Modellvergleich: Quellen in derselben Reihenfolge und Farbe wie Tabelle und Sonogramm
     val quellen = remember(allePunkte) {

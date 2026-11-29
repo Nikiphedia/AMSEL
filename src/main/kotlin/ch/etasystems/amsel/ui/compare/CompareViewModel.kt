@@ -957,6 +957,41 @@ class CompareViewModel {
         return importiereSuspend(plan)
     }
 
+    // ====================================================================
+    // Artenuebersicht (eigenes Fenster, liest und schreibt Projektdateien)
+    // ====================================================================
+
+    /** Projektdatei, die im Hauptfenster offen ist (absolut), oder null. */
+    fun uebersichtOffenesProjekt(): File? = projectManager.state.value.projectFile?.absoluteFile
+
+    /** Vor dem Einlesen: offenes Projekt speichern, damit die Datei den Stand des Fensters hat. */
+    fun uebersichtSpeichern() {
+        if (projectManager.state.value.projectFile != null && projectManager.state.value.projectDirty) saveProjectManual()
+    }
+
+    /** Status des Art-Kandidaten im offenen Projekt setzen ([ziele]: Annotation-ID -> Kandidat). */
+    fun uebersichtStatus(ziele: Map<String, String>, neu: ch.etasystems.amsel.core.uebersicht.ArtStatus) {
+        for ((id, art) in ziele) when (neu) {
+            ch.etasystems.amsel.core.uebersicht.ArtStatus.BESTAETIGT -> annotationManager.verifyCandidateInAnnotation(id, art)
+            ch.etasystems.amsel.core.uebersicht.ArtStatus.VERWORFEN -> annotationManager.rejectCandidateInAnnotation(id, art)
+            ch.etasystems.amsel.core.uebersicht.ArtStatus.UNKLAR -> annotationManager.uncertainCandidateInAnnotation(id, art)
+            ch.etasystems.amsel.core.uebersicht.ArtStatus.OFFEN -> annotationManager.resetCandidateInAnnotation(id, art)
+        }
+    }
+
+    /**
+     * Erkennung im Hauptfenster zeigen; ist ihr Projekt nicht offen, wird es geladen
+     * (das offene wird vorher gespeichert). @return false, wenn das Projekt nicht ladbar ist
+     */
+    suspend fun uebersichtZeige(projekt: File, annotationId: String): Boolean {
+        if (uebersichtOffenesProjekt() != projekt.absoluteFile) {
+            val plan = withContext(Dispatchers.IO) { ch.etasystems.amsel.core.importer.ImportRegister.plane(projekt) } ?: return false
+            if (!stapelLaden(plan)) return false
+        }
+        withContext(Dispatchers.Main) { zeigeAnnotation(annotationId) }
+        return true
+    }
+
     /** Stapel: Tabelle (z.B. von Sitta) ins offene Projekt einlesen. @return false bei Fehler */
     suspend fun stapelTabelle(tabelle: File): Boolean {
         val plan = withContext(Dispatchers.IO) { ch.etasystems.amsel.core.importer.ImportRegister.plane(tabelle) } ?: return false

@@ -65,6 +65,8 @@ object RavenSelectionImporter {
     private const val SPALTE_SPECIES = "Species"
     private const val SPALTE_SCI     = "Scientific Name"
     private const val SPALTE_KONF    = "Confidence"
+    private const val SPALTE_KONF_PROZENT = "Confidence (%)"
+    private const val SPALTE_COMMON  = "Common Name"
     private const val SPALTE_ALT     = "Altitude (m)"
     private const val SPALTE_STATUS  = "Status"
     private const val SPALTE_KORREKTUR = "Corrected Species"
@@ -165,6 +167,9 @@ object RavenSelectionImporter {
         val idxSpecies = header.indexOf(SPALTE_SPECIES)
         val idxSci     = header.indexOf(SPALTE_SCI)
         val idxKonf    = header.indexOf(SPALTE_KONF)
+        // Sitta-Klassifizierung (z.B. Perch): Konfidenz in Prozent, Landesname in eigener Spalte
+        val idxKonfProzent = header.indexOf(SPALTE_KONF_PROZENT)
+        val idxCommon  = header.indexOf(SPALTE_COMMON)
         val idxModell  = header.indexOf(OrtungsDaten.KLASSIFIKATOR)
         val idxLat     = SPALTEN_LAT.firstNotNullOfOrNull { name -> header.indexOf(name).takeIf { it >= 0 } } ?: -1
         val idxLon     = SPALTEN_LON.firstNotNullOfOrNull { name -> header.indexOf(name).takeIf { it >= 0 } } ?: -1
@@ -275,7 +280,12 @@ object RavenSelectionImporter {
             // (Beginn = Ende) und traegt als Konfidenz den Platzhalter 1.000, keinen Modellwert.
             // Aeltere Tabellen (bis 0.1.4) haben die Spalte "Manual" nicht: dort an der Laenge 0 erkannt.
             val manuell = istPirol && (feld(idxManuell).trim() == "1" || end <= begin)
-            val konfidenz = if (idxKonf >= 0 && !manuell) parseFloat(feld(idxKonf))?.takeIf { it > 0f && it <= 1f } else null
+            val konfidenz = when {
+                manuell -> null
+                idxKonf >= 0 -> parseFloat(feld(idxKonf))?.takeIf { it > 0f && it <= 1f }
+                idxKonfProzent >= 0 -> parseFloat(feld(idxKonfProzent))?.div(100f)?.takeIf { it > 0f && it <= 1f }
+                else -> null
+            }
             val status = if (idxStatus >= 0) statusAus(feld(idxStatus)) else ZeilenStatus.OFFEN
             val memoPfad = if (idxMemo >= 0) feld(idxMemo).trim() else ""
             val notizen = buildList {
@@ -294,7 +304,10 @@ object RavenSelectionImporter {
             val kandidat = if (!istMemoZeile && label != "Unbekannt" && (konfidenz != null || manuell || status != ZeilenStatus.OFFEN)) {
                 val wissenschaftlich = (if (idxSci >= 0) feld(idxSci).trim() else "").ifEmpty { label.substringBefore("_") }
                 val art = if (label.contains("_")) label else {
-                    "${label}_${SpeciesRegistry.getSpecies(label)?.commonNames?.get("en") ?: label}"
+                    // Sittas "Common Name" ist deutsch: nur, wenn das Register die Art nicht kennt
+                    val englisch = SpeciesRegistry.getSpecies(label)?.commonNames?.get("en")
+                        ?: (if (idxCommon >= 0) feld(idxCommon).trim() else "").ifEmpty { label }
+                    "${label}_$englisch"
                 }
                 SpeciesCandidate(
                     species = art,

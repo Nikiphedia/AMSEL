@@ -98,13 +98,16 @@ class ClassificationManager(
     private val klassifikatorSperre = Any()
     private val onnxClassifier: OnnxBirdNetV3
         get() = synchronized(klassifikatorSperre) {
-            val gewaehlt = SettingsStore.load().activeModelFilename
+            val einstellungen = SettingsStore.load()
+            val gewaehlt = einstellungen.activeModelFilename
+            // GPU-Einstellung gehoert zum Schluessel: Umschalten legt die Session neu an
+            val schluessel = "$gewaehlt|gpu=${einstellungen.gpuInferenz}|${einstellungen.gpuBibliothekOrdner}"
             val aktuell = klassifikator
-            if (aktuell != null && (gewaehlt == klassifikatorDatei || _isBackgroundScanning.value)) return aktuell
+            if (aktuell != null && (schluessel == klassifikatorDatei || _isBackgroundScanning.value)) return aktuell
             aktuell?.close()
             OnnxBirdNetV3.fuerAuswahl(gewaehlt).also {
                 klassifikator = it
-                klassifikatorDatei = gewaehlt
+                klassifikatorDatei = schluessel
             }
         }
 

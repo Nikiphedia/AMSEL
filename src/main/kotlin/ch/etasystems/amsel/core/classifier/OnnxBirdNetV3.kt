@@ -46,11 +46,16 @@ data class ClassifyStats(
 class OnnxBirdNetV3(
     modelPath: String? = null,
     labelsPath: String? = null,
-    val adapter: ModellAdapter = ModellAdapterTabelle.BIRDNET_V3
+    val adapter: ModellAdapter = ModellAdapterTabelle.BIRDNET_V3,
+    /** GPU oder CPU; null = aus den Einstellungen (beim ersten Laden der Session gelesen) */
+    private val inferenzWunsch: InferenzWunsch? = null
 ) : AudioClassifier {
 
     companion object {
         private val logger = LoggerFactory.getLogger(OnnxBirdNetV3::class.java)
+
+        /** Fenster je run() auf der GPU. Gemessen RTX 5060 Ti: 16 und 64 gleich schnell, 1 etwa 4x langsamer. */
+        private const val GPU_STAPEL = 16
 
         /** Standard-Modellverzeichnis */
         private fun defaultModelsDir(): File {
@@ -131,6 +136,8 @@ class OnnxBirdNetV3(
     private var inputName: String = ""
     private var predictionOutput: String? = null
     private var sessionFailed = false
+    /** Session rechnet mit CUDA (dann mehrere Fenster je run()) */
+    @Volatile private var aufGpu = false
     private var ladeFehler: String? = null
     private var labels = ModellLabels(emptyList(), emptyList(), BooleanArray(0))
 
@@ -219,17 +226,31 @@ class OnnxBirdNetV3(
 
             // 3. Parallel klassifizieren (nur aktive Chunks)
             // Jede Coroutine kopiert ihren Chunk lokal — vermeidet shared-buffer Konflikte
+            // Auf der GPU mehrere Fenster je run() (gemessen: Stapel 16 ~4x schneller als einzeln),
+            // auf der CPU einzeln wie bisher (Stapel brachte dort nichts, siehe Messung B3)
+            val stapel = if (aufGpu && predictionOutput != null) GPU_STAPEL else 1
             val inferenzStart = System.nanoTime()
             val allResults = coroutineScope {
-                activeRanges.map { (index, range) ->
+                activeRanges.chunked(stapel).map { gruppe ->
                     async(AmselDispatchers.Inference) {
-                        val chunk = FloatArray(chunkSamples)
-                        val copyLen = range.last - range.first + 1
-                        System.arraycopy(resampled, range.first, chunk, 0, copyLen)
-                        // Rest bleibt 0 (Zero-Padding falls letzter Chunk kuerzer)
-                        adapter.spitze?.let { aufSpitzeNormieren(chunk, it) }
-                        val startTimeSec = index * hopSamples.toFloat() / zielRate
-                        classifyChunk(session, chunk, startTimeSec, chunkDurationSec, minConfidence)
+                        val chunks = gruppe.map { (_, range) ->
+                            val chunk = FloatArray(chunkSamples)
+                            val copyLen = range.last - range.first + 1
+                            System.arraycopy(resampled, range.first, chunk, 0, copyLen)
+                            // Rest bleibt 0 (Zero-Padding falls letzter Chunk kuerzer)
+                            adapter.spitze?.let { aufSpitzeNormieren(chunk, it) }
+                            chunk
+                        }
+                        // Letzte Gruppe mit Stille auffuellen: jede neue Stapelgroesse loest bei cuDNN eine
+                        // teure Suche nach dem schnellsten Rechenweg aus. Die Fuellfenster werden verworfen.
+                        val aufgefuellt = if (stapel > 1 && chunks.size < stapel) {
+                            chunks + List(stapel - chunks.size) { FloatArray(chunkSamples) }
+                        } else chunks
+                        val roh = rohScores(session, aufgefuellt)
+                        gruppe.indices.flatMap { i ->
+                            val startTimeSec = gruppe[i].index * hopSamples.toFloat() / zielRate
+                            kandidaten(roh[i], startTimeSec, chunkDurationSec, minConfidence)
+                        }
                     }
                 }.awaitAll().flatten()
             }
@@ -256,63 +277,86 @@ class OnnxBirdNetV3(
         startTimeSec: Float,
         chunkDurationSec: Float,
         minConfidence: Float
-    ): List<ClassifierResult> {
-        val env = OrtEnvironment.getEnvironment()
+    ): List<ClassifierResult> =
+        kandidaten(rohScores(session, listOf(chunk))[0], startTimeSec, chunkDurationSec, minConfidence)
 
-        // Input-Tensor: [1, samples]
-        val shape = longArrayOf(1, chunk.size.toLong())
-        val tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunk), shape)
+    /**
+     * Rohe Modellausgaben fuer gleich lange Fenster, ein run() fuer alle (Eingang [n, samples]).
+     * Mehr als ein Fenster nur mit bekanntem Prediction-Ausgang.
+     */
+    private fun rohScores(session: OrtSession, chunks: List<FloatArray>): List<FloatArray> {
+        val env = OrtEnvironment.getEnvironment()
+        val laenge = chunks[0].size
+        val eingabe = if (chunks.size == 1) chunks[0] else FloatArray(chunks.size * laenge).also { alle ->
+            chunks.forEachIndexed { i, c -> System.arraycopy(c, 0, alle, i * laenge, laenge) }
+        }
+        val tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(eingabe), longArrayOf(chunks.size.toLong(), laenge.toLong()))
 
         return try {
             // Das Result haelt nativen Speicher und muss geschlossen werden; die Scores sind eine Java-Kopie.
             // Ist der Prediction-Ausgang bekannt, wird nur er angefordert (keine Kopie der Embeddings).
             val predName = predictionOutput
-            val roh = if (predName != null) {
+            if (predName != null) {
                 session.run(mapOf(inputName to tensor), setOf(predName)).use { result ->
-                    flattenOutput(result[0].value) ?: FloatArray(0)
+                    zeilen(result[0].value, chunks.size)
                 }
             } else {
                 session.run(mapOf(inputName to tensor)).use { result ->
-                    extractPredictions(result, session)
+                    listOf(extractPredictions(result, session))
                 }
-            }
-
-            val endTimeSec = startTimeSec + chunkDurationSec
-
-            // Alle Arten mit Index sammeln (Geraeuschklassen auslassen), Modellausgang in Wert 0..1
-            // umrechnen und absteigend sortieren
-            val scoredIndices = roh.indices
-                .filter { it < labels.anzahl && labels.istArt[it] }
-                .map { Pair(it, adapter.wert(roh[it])) }
-                .sortedByDescending { it.second }
-
-            // Mindestens 3 Kandidaten, aber alle ueber minConfidence
-            val aboveThreshold = scoredIndices.filter { it.second >= minConfidence }
-            val candidates = if (aboveThreshold.size >= 3) {
-                aboveThreshold.take(10)
-            } else {
-                // Unter 3 ueber Schwelle: auffuellen mit naechstbesten
-                scoredIndices.take(3.coerceAtLeast(aboveThreshold.size).coerceAtMost(10))
-            }
-
-            candidates.map { (index, score) ->
-                val sciName = labels.wissenschaftlich[index]
-                // Ohne Trivialname im Label (Perch): englischer Name aus dem Artenregister, damit dieselbe
-                // Art bei beiden Modellen gleich beschriftet ist; sonst den wissenschaftlichen Namen wiederholen
-                val comName = labels.trivial[index].ifEmpty {
-                    SpeciesRegistry.getSpecies(sciName)?.commonNames?.get("en") ?: sciName
-                }
-                ClassifierResult(
-                    species = "${sciName}_${comName}",
-                    confidence = score,
-                    startTime = startTimeSec,
-                    endTime = endTimeSec,
-                    scientificName = sciName,
-                    modell = adapter.art
-                )
             }
         } finally {
             tensor.close()
+        }
+    }
+
+    /** Ausgang [n, klassen] als n Zeilen; fehlt etwas, leere Zeilen (dann keine Kandidaten). */
+    private fun zeilen(output: Any?, n: Int): List<FloatArray> {
+        @Suppress("UNCHECKED_CAST")
+        val z = (output as? Array<FloatArray>)?.toList() ?: listOfNotNull(flattenOutput(output))
+        return List(n) { z.getOrNull(it) ?: FloatArray(0) }
+    }
+
+    /** Kandidaten eines Fensters aus den rohen Modellausgaben. */
+    private fun kandidaten(
+        roh: FloatArray,
+        startTimeSec: Float,
+        chunkDurationSec: Float,
+        minConfidence: Float
+    ): List<ClassifierResult> {
+        val endTimeSec = startTimeSec + chunkDurationSec
+
+        // Alle Arten mit Index sammeln (Geraeuschklassen auslassen), Modellausgang in Wert 0..1
+        // umrechnen und absteigend sortieren
+        val scoredIndices = roh.indices
+            .filter { it < labels.anzahl && labels.istArt[it] }
+            .map { Pair(it, adapter.wert(roh[it])) }
+            .sortedByDescending { it.second }
+
+        // Mindestens 3 Kandidaten, aber alle ueber minConfidence
+        val aboveThreshold = scoredIndices.filter { it.second >= minConfidence }
+        val candidates = if (aboveThreshold.size >= 3) {
+            aboveThreshold.take(10)
+        } else {
+            // Unter 3 ueber Schwelle: auffuellen mit naechstbesten
+            scoredIndices.take(3.coerceAtLeast(aboveThreshold.size).coerceAtMost(10))
+        }
+
+        return candidates.map { (index, score) ->
+            val sciName = labels.wissenschaftlich[index]
+            // Ohne Trivialname im Label (Perch): englischer Name aus dem Artenregister, damit dieselbe
+            // Art bei beiden Modellen gleich beschriftet ist; sonst den wissenschaftlichen Namen wiederholen
+            val comName = labels.trivial[index].ifEmpty {
+                SpeciesRegistry.getSpecies(sciName)?.commonNames?.get("en") ?: sciName
+            }
+            ClassifierResult(
+                species = "${sciName}_${comName}",
+                confidence = score,
+                startTime = startTimeSec,
+                endTime = endTimeSec,
+                scientificName = sciName,
+                modell = adapter.art
+            )
         }
     }
 
@@ -402,13 +446,14 @@ class OnnxBirdNetV3(
 
         return try {
             val env = OrtEnvironment.getEnvironment()
-            val opts = OrtSession.SessionOptions()
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-            // Ein Thread je run(): die Parallelitaet kommt aus AmselDispatchers.Inference (viele Fenster
-            // gleichzeitig). Gemessen in B3: schneller als wenige run() mit internem Thread-Pool.
-            opts.setIntraOpNumThreads(1)
-
-            val session = env.createSession(modelFile.absolutePath, opts)
+            val wunsch = inferenzWunsch
+                ?: SettingsStore.load().let { InferenzWunsch(it.gpuInferenz, it.gpuBibliothekOrdner) }
+            val gpu = if (wunsch.gpu) gpuSession(env, wunsch) else null
+            aufGpu = gpu != null
+            val session = gpu ?: run {
+                if (!wunsch.gpu) GpuInferenz.setzeZustand("CPU")
+                env.createSession(modelFile.absolutePath, sessionOptionen())
+            }
             ortSession = session
 
             // Labels laden
@@ -434,6 +479,52 @@ class OnnxBirdNetV3(
             ladeFehler = e.message
             ortSession?.close()
             ortSession = null
+            null
+        }
+    }
+
+    private fun sessionOptionen() = OrtSession.SessionOptions().apply {
+        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        // Ein Thread je run(): die Parallelitaet kommt aus AmselDispatchers.Inference (viele Fenster
+        // gleichzeitig). Gemessen in B3: schneller als wenige run() mit internem Thread-Pool.
+        // Mit CUDA gilt das ebenso: die DFT des Modells laeuft auf der CPU, je run() ein Thread.
+        setIntraOpNumThreads(1)
+    }
+
+    /**
+     * Session mit CUDA, gepruefte mit einem Fenster Stille: fehlt cuDNN, scheitert erst der erste run().
+     * @return null wenn die GPU nicht nutzbar ist (Grund in [GpuInferenz.zustand]), dann rechnet die CPU
+     */
+    private fun gpuSession(env: OrtEnvironment, wunsch: InferenzWunsch): OrtSession? {
+        val opts = sessionOptionen()
+        val session = GpuInferenz.cudaAnmelden(opts, wunsch).use { anmeldung ->
+            anmeldung.grund?.let {
+                GpuInferenz.setzeZustand("CPU ($it)")
+                logger.warn("GPU nicht nutzbar, rechne auf der CPU: {}", it)
+                return null
+            }
+            try {
+                env.createSession(modelFile.absolutePath, opts)
+            } catch (e: Exception) {
+                GpuInferenz.setzeZustand("CPU (Modell laesst sich mit CUDA nicht laden: ${e.message})")
+                logger.warn("Modell mit CUDA nicht ladbar, rechne auf der CPU", e)
+                return null
+            }
+        }
+        return try {
+            // Probe gleich in der Stapelgroesse des Scans: waermt cuDNN fuer genau diese Form vor
+            val fenster = (adapter.sampleRate * adapter.fensterSek).toInt()
+            val start = System.nanoTime()
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(GPU_STAPEL * fenster)), longArrayOf(GPU_STAPEL.toLong(), fenster.toLong())).use { t ->
+                session.run(mapOf(session.inputNames.first() to t)).close()
+            }
+            GpuInferenz.setzeZustand("GPU (CUDA)")
+            logger.info("{} rechnet auf der GPU (CUDA), Proberechnung {} ms", adapter.name, (System.nanoTime() - start) / 1_000_000)
+            session
+        } catch (e: Exception) {
+            session.close()
+            GpuInferenz.setzeZustand("CPU (GPU-Proberechnung fehlgeschlagen: ${e.message})")
+            logger.warn("GPU-Proberechnung fehlgeschlagen, rechne auf der CPU", e)
             null
         }
     }
@@ -479,6 +570,7 @@ class OnnxBirdNetV3(
         try {
             ortSession?.close()
             ortSession = null
+            aufGpu = false
         } catch (e: Exception) {
             logger.error("Fehler beim Schliessen der ONNX-Session", e)
         }

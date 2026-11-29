@@ -34,7 +34,7 @@ object ModellVergleich {
     private fun ohneProzent(label: String) = label.replace(Regex("\\s*\\(\\d+%\\)\\s*$"), "").trim()
 
     /** Hauptkandidat: der zum Label passende, sonst der mit der hoechsten Konfidenz. */
-    private fun hauptKandidat(a: Annotation) = ohneProzent(a.label).let { name ->
+    internal fun hauptKandidat(a: Annotation) = ohneProzent(a.label).let { name ->
         a.candidates.firstOrNull { !it.isManual && (it.species == name || it.scientificName == name) }
             ?: a.candidates.filter { !it.isManual }.maxByOrNull { it.confidence }
     }

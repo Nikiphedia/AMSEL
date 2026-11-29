@@ -171,6 +171,50 @@ class AudioDecoderTest {
         }
     }
 
+    @Test
+    fun `Mehrkanal in 16, 24, 32 Bit und Float bei verschiedenen Raten bitgleich`() {
+        // Erwartung unabhaengig vom Decoder: Formel je Format, Mittelwert Frame fuer Frame mit sum = 0f
+        val kanaele = 4
+        val frames = 5000
+        val rnd = java.util.Random(7)
+        for ((bits, rate) in listOf(16 to 22050, 24 to 192000, 32 to 32000, -32 to 44100)) {
+            // -32 = Float; Kanal 3 (Index 2) am lautesten und hochfrequent, damit die Kanalwahl ihn nimmt
+            val roh = Array(kanaele) { k -> DoubleArray(frames) { rnd.nextGaussian() * (if (k == 2) 0.4 else 0.05) } }
+            val ints = Array(kanaele) { k -> IntArray(frames) { f ->
+                when (bits) { 16 -> (roh[k][f] * 32767).toInt().coerceIn(-32768, 32767)
+                              24 -> (roh[k][f] * 8388607).toInt().coerceIn(-8388608, 8388607)
+                              else -> (roh[k][f] * 2147483647.0).toLong().coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt() } } }
+            val floats = Array(kanaele) { k -> FloatArray(frames) { roh[k][it].toFloat() } }
+            val bps = if (bits == -32) 4 else bits / 8
+            val buf = ByteBuffer.allocate(frames * kanaele * bps).order(ByteOrder.LITTLE_ENDIAN)
+            for (f in 0 until frames) for (k in 0 until kanaele) when (bits) {
+                16 -> buf.putShort(ints[k][f].toShort())
+                24 -> { val v = ints[k][f]; buf.put(v.toByte()); buf.put((v shr 8).toByte()); buf.put((v shr 16).toByte()) }
+                32 -> buf.putInt(ints[k][f])
+                else -> buf.putFloat(floats[k][f])
+            }
+            val format = if (bits == -32) AudioFormat(AudioFormat.Encoding.PCM_FLOAT, rate.toFloat(), 32, kanaele, 16, rate.toFloat(), false)
+                         else AudioFormat(rate.toFloat(), bits, kanaele, true, false)
+            val file = schreibeWav("k${bits}_$rate.wav", format, buf.array())
+            fun wert(k: Int, f: Int): Float = when (bits) {
+                16 -> ints[k][f] / 32768f
+                24 -> ints[k][f] / 8388608f
+                32 -> (ints[k][f] / 2147483648.0).toFloat()
+                else -> floats[k][f]
+            }
+            val mittel = FloatArray(frames) { f -> var s = 0f; for (k in 0 until kanaele) s += wert(k, f); s / kanaele }
+
+            val m = AudioDecoder.decode(file, AudioDecoder.KANAL_MITTEL)
+            assertEquals(rate, m.sampleRate, "Rate bei $bits Bit")
+            assertContentEquals(mittel, m.samples, "Mittelwert bei $bits Bit")
+            assertContentEquals(FloatArray(frames) { wert(1, it) }, AudioDecoder.decode(file, 2).samples, "Kanal 2 bei $bits Bit")
+            assertContentEquals(FloatArray(frames) { wert(2, it) }, AudioDecoder.decode(file, AudioDecoder.KANAL_LAUTESTER).samples, "lautester bei $bits Bit")
+            val gestreamt = ArrayList<Float>()
+            AudioDecoder.decodeStreaming(file, chunkSizeSamples = 777, kanal = AudioDecoder.KANAL_MITTEL) { c, _ -> c.forEach { gestreamt.add(it) } }
+            assertContentEquals(mittel, gestreamt.toFloatArray(), "Streaming bei $bits Bit")
+        }
+    }
+
     /** Kopiert eine Test-Ressource in das Temp-Verzeichnis (Decoder braucht eine Datei). */
     private fun ressource(name: String): File {
         val ziel = File(dir, name)

@@ -149,6 +149,11 @@ fun CompareScreen(
     if (stapelOffen) {
         ch.etasystems.amsel.ui.stapel.StapelFenster(viewModel = viewModel, onSchliessen = { stapelOffen = false })
     }
+    // Artenuebersicht ueber viele Projekte in eigenem Fenster
+    var artenOffen by remember { mutableStateOf(false) }
+    if (artenOffen) {
+        ch.etasystems.amsel.ui.uebersicht.ArtenFenster(viewModel = viewModel, onSchliessen = { artenOffen = false })
+    }
     // Karte in eigenem Fenster
     var karteOffen by remember { mutableStateOf(false) }
     if (karteOffen) {
@@ -729,6 +734,8 @@ fun CompareScreen(
             modellVergleichAktiv = modellVergleich,
             onStapel = { stapelOffen = true },
             stapelOffen = stapelOffen,
+            onArten = { artenOffen = true },
+            artenOffen = artenOffen,
             // AP-89: Raven-Import
             onImportRaven = {
                 waehleDateien(

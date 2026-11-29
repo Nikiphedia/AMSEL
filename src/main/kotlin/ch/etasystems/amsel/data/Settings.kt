@@ -172,6 +172,10 @@ data class AppSettings(
     val birdnetUseFiltered: Boolean = true,
     /** BirdNET: Fenster unter -50 dBFS ueberspringen. Aus = alle Fenster rechnen (noetig fuer leise Feldaufnahmen). */
     val birdnetSkipSilence: Boolean = false,
+    /** Artenerkennung auf der NVIDIA-Grafikkarte (CUDA). Ohne Karte, GPU-Paket oder Bibliotheken: CPU. */
+    val gpuInferenz: Boolean = false,
+    /** Ordner mit cuDNN (und auf Wunsch CUDA) fuer die GPU. Leer = nur CUDA_PATH und PATH. */
+    val gpuBibliothekOrdner: String = "",
     /** Event-Klick: Vorlauf in Sekunden (wie viel vor dem Event angezeigt wird) */
     val eventPrerollSec: Float = 10f,
     /** Event-Klick: Nachlauf in Sekunden (wie viel nach dem Event angezeigt wird) */
