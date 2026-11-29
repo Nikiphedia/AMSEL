@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,11 +36,11 @@ import ch.etasystems.amsel.core.importer.ImportPlan
 import ch.etasystems.amsel.core.importer.ImportRegister
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.io.File
-import javax.swing.JFileChooser
 
 /**
  * Pfad aus der Zwischenablage: eine im Explorer kopierte Datei oder ein kopierter Ordner
@@ -74,6 +75,7 @@ internal fun ImportPfadDialog(
     var plan by remember { mutableStateOf<ImportPlan?>(null) }
     var meldung by remember { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
     // Erkennen im Hintergrund, kurz nach der letzten Eingabe (ein ZIP wird dafuer geoeffnet)
     LaunchedEffect(eingabe) {
@@ -107,22 +109,14 @@ internal fun ImportPfadDialog(
             aktuell.isDirectory -> aktuell
             else -> aktuell.absoluteFile.parentFile?.takeIf { it.isDirectory } ?: startOrdner
         }
-        if (!ordner) {
-            // Dateidialog von Windows (wie im Explorer): in Adresszeile und Feld "Dateiname"
-            // lassen sich Pfade einfuegen. Der Swing-Dialog kann das nicht.
-            val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Datei waehlen", java.awt.FileDialog.LOAD)
-            start?.let { dialog.directory = it.path }
-            dialog.isVisible = true
-            val name = dialog.file
-            if (name != null) eingabe = File(dialog.directory, name).path
-            return
+        // Dateidialog von Windows mit Adresszeile; beim Ordner steht der Platzhalter im Feld "Dateiname"
+        scope.launch {
+            Dateidialog.oeffnen(
+                titel = if (ordner) "Ordner waehlen" else "Datei waehlen",
+                startOrdner = start,
+                ordnerErlaubt = ordner
+            ).firstOrNull()?.let { eingabe = it.path }
         }
-        // Ordner: der Windows-Dateidialog von AWT kann keine Ordner waehlen
-        val chooser = JFileChooser(start).apply {
-            dialogTitle = "Ordner waehlen"
-            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-        }
-        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) eingabe = chooser.selectedFile.path
     }
 
     AlertDialog(

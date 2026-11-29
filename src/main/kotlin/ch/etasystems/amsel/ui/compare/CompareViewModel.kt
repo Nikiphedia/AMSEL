@@ -1923,7 +1923,11 @@ class CompareViewModel {
     /** Playback-Position um deltaSec springen, Viewport bleibt (S + Pfeil, AP-29) */
     fun seekPlayback(deltaSec: Float) {
         val s = _uiState.value
-        playbackManager.seekPlayback(deltaSec, s.audioSegment, s.pcmCache, s.totalDurationSec)
+        playbackManager.seekPlayback(
+            deltaSec, s.audioSegment, s.pcmCache, s.totalDurationSec,
+            volumeEnvelope = s.volumeEnvelope,
+            volumeEnvelopeActive = s.volumeEnvelopeActive
+        )
     }
 
     /** Wechselt Playback-Modus (MAIN/REFERENCE). Stoppt laufendes Audio. */

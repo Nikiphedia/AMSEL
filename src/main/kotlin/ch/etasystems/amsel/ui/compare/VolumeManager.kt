@@ -82,7 +82,7 @@ class VolumeManager(
         onStateChanged()
     }
 
-    /** Zuruecksetzen: alle Punkte der Export-Kurve loeschen. Der Modus bleibt an. */
+    /** Zuruecksetzen: alle Punkte der Kurve (Fades) loeschen. Der Modus bleibt an. */
     fun clearVolumeEnvelope() {
         _state.update { it.copy(volumeEnvelope = emptyList(), selectedVolumeIndex = -1) }
         onEnvelopeModified()
@@ -94,7 +94,7 @@ class VolumeManager(
         _state.update { it.copy(selectedVolumeIndex = index) }
     }
 
-    /** Export-Kurve ein-/ausschalten (ohne Punkte zu loeschen). */
+    /** Kurve (Fades) ein-/ausschalten (ohne Punkte zu loeschen). */
     fun toggleVolumeEnvelope() {
         _state.update { it.copy(volumeEnvelopeActive = !it.volumeEnvelopeActive) }
         onEnvelopeModified()

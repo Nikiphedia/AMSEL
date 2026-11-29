@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.*
 import java.io.File
+import kotlinx.coroutines.launch
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 import ch.etasystems.amsel.core.export.AudioExporter
@@ -82,6 +83,28 @@ fun CompareScreen(
     var importAusProjektOrdner by remember { mutableStateOf(false) }
     // Pfad, den der Dateidialog geliefert hat und den AMSEL nicht laden kann (fuer die Meldung)
     var importEingabe by remember { mutableStateOf("") }
+    // Windows-Dateidialog laeuft im Hintergrund; solange er offen ist, oeffnet ein weiterer Klick keinen zweiten
+    val dialogScope = rememberCoroutineScope()
+    var dateidialogOffen by remember { mutableStateOf(false) }
+    fun waehleDateien(
+        titel: String,
+        startOrdner: File? = null,
+        filter: List<Dateidialog.Filter> = emptyList(),
+        mehrere: Boolean = false,
+        ordnerErlaubt: Boolean = false,
+        weiter: (List<File>) -> Unit
+    ) {
+        if (dateidialogOffen) return
+        dateidialogOffen = true
+        dialogScope.launch {
+            try {
+                val auswahl = Dateidialog.oeffnen(titel, startOrdner, filter, mehrere, ordnerErlaubt)
+                if (auswahl.isNotEmpty()) weiter(auswahl)
+            } finally {
+                dateidialogOffen = false
+            }
+        }
+    }
 
     var pendingMetadataFileId by remember { mutableStateOf<String?>(null) }
     var pendingMetadataFileName by remember { mutableStateOf("") }
@@ -211,20 +234,11 @@ fun CompareScreen(
         viewModel.importiere(plan)
     }
 
-    /**
-     * Oeffnen und Importieren: der Dateidialog von Windows, mehrere Dateien waehlbar. Der Pfad
-     * laesst sich dort eintippen oder einfuegen. Was gewaehlt wurde, erkennt das Import-Register;
-     * nur wenn AMSEL eine Datei nicht laden kann, erscheint der Dialog mit der Meldung dazu.
-     */
-    fun oeffneDateidialog(projektOrdner: Boolean) {
-        val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Oeffnen / Importieren", java.awt.FileDialog.LOAD)
-        dialog.isMultipleMode = true
-        (if (projektOrdner) savedSettings.projectDir else savedSettings.audioImportDir)
-            .takeIf { it.isNotBlank() && File(it).isDirectory }?.let { dialog.directory = it }
-        dialog.isVisible = true
-        val dateien = dialog.files.orEmpty().sortedBy { it.name.lowercase() }
-        if (dateien.isEmpty()) return
-        val plaene = dateien.map { it to ch.etasystems.amsel.core.importer.ImportRegister.plane(it) }
+    /** Gewaehlte Dateien laden; kann AMSEL eine nicht laden, erscheint der Dialog mit der Meldung. */
+    fun uebernehmePlaene(
+        plaene: List<Pair<File, ch.etasystems.amsel.core.importer.ImportPlan?>>,
+        projektOrdner: Boolean
+    ) {
         val unbekannt = plaene.firstOrNull { it.second == null }
         if (unbekannt != null) {
             importAusProjektOrdner = projektOrdner
@@ -242,6 +256,27 @@ fun CompareScreen(
                 hinweise = alle.flatMap { it.hinweise }
             )
         )
+    }
+
+    /**
+     * Oeffnen und Importieren: der Dateidialog von Windows (mit Adresszeile), mehrere Dateien
+     * waehlbar, auch ein Ordner. Was gewaehlt wurde, erkennt das Import-Register.
+     */
+    fun oeffneDateidialog(projektOrdner: Boolean) = waehleDateien(
+        titel = "Oeffnen / Importieren",
+        startOrdner = (if (projektOrdner) savedSettings.projectDir else savedSettings.audioImportDir)
+            .takeIf { it.isNotBlank() }?.let { File(it) },
+        mehrere = true,
+        ordnerErlaubt = true
+    ) { auswahl ->
+        dialogScope.launch {
+            val dateien = auswahl.sortedBy { it.name.lowercase() }
+            // Erkennen liest Kopfdaten (ein ZIP wird geoeffnet): im Hintergrund
+            val plaene = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dateien.map { it to ch.etasystems.amsel.core.importer.ImportRegister.plane(it) }
+            }
+            uebernehmePlaene(plaene, projektOrdner)
+        }
     }
 
     // Dialog: Importieren (Datei, Ordner, PIROL-Session, Tabelle, Projekt) mit Pfadeingabe
@@ -598,25 +633,17 @@ fun CompareScreen(
             onExportReport = viewModel::exportReport,
             // AP-89: Raven-Import
             onImportRaven = {
-                val chooser = javax.swing.JFileChooser()
-                chooser.fileFilter = javax.swing.filechooser.FileNameExtensionFilter(
-                    "Raven Selection Table (*.txt)", "txt"
-                )
-                chooser.dialogTitle = "Raven Selection Table importieren"
-                if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                    viewModel.importRavenSelections(chooser.selectedFile)
-                }
+                waehleDateien(
+                    titel = "Raven Selection Table importieren",
+                    filter = listOf(Dateidialog.Filter("Raven Selection Table (*.txt)", listOf("txt")))
+                ) { viewModel.importRavenSelections(it.first()) }
             },
             // AP-88: GPX-Import
             onImportGpx = {
-                val chooser = javax.swing.JFileChooser()
-                chooser.fileFilter = javax.swing.filechooser.FileNameExtensionFilter(
-                    "GPX-Tracklog (*.gpx)", "gpx"
-                )
-                chooser.dialogTitle = "GPX-Tracklog importieren"
-                if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                    viewModel.importGpxTrack(chooser.selectedFile)
-                }
+                waehleDateien(
+                    titel = "GPX-Tracklog importieren",
+                    filter = listOf(Dateidialog.Filter("GPX-Tracklog (*.gpx)", listOf("gpx")))
+                ) { viewModel.importGpxTrack(it.first()) }
             },
             speciesCsvEnabled = uiState.annotations.any { it.isBirdNetDetection },
             onExportSpeciesCsv = {
@@ -703,8 +730,8 @@ fun CompareScreen(
             ) {
                 val anzahl = uiState.volumeEnvelope.size
                 val grundDb = uiState.playbackGainDb
-                // Nur Wiedergabe: kein Einfluss auf Sonogramm und Export
-                Text("Abspiel-Lautstaerke", style = MaterialTheme.typography.labelMedium)
+                // Nur Ausgang beim Abhoeren: kein Einfluss auf Sonogramm und Export
+                Text("Abhoerlautstaerke", style = MaterialTheme.typography.labelMedium)
                 Slider(
                     value = grundDb,
                     onValueChange = { viewModel.setPlaybackGain(it) },
@@ -720,7 +747,7 @@ fun CompareScreen(
                 Spacer(Modifier.width(12.dp))
                 if (uiState.volumeEnvelopeActive) {
                 Text(
-                    "Export-Kurve: " + when (anzahl) {
+                    "Fades (Sonogramm, Abhoeren, Export): " + when (anzahl) {
                         0 -> "kein Punkt"
                         1 -> "1 Punkt (ganze Aufnahme)"
                         else -> "$anzahl Punkte"
@@ -862,11 +889,11 @@ fun CompareScreen(
                                     annotationCount = uiState.annotations.size,
                                     annotationStatsPerFile = uiState.annotationStatsPerFile,
                                     onAddFile = {
-                                        val chooser = JFileChooser()
-                                        chooser.fileFilter = FileNameExtensionFilter("Audio", "wav", "mp3", "flac", "ogg", "m4a")
-                                        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                                            viewModel.importAudio(chooser.selectedFile)
-                                        }
+                                        waehleDateien(
+                                            titel = "Audiodatei oeffnen",
+                                            startOrdner = savedSettings.audioImportDir.takeIf { it.isNotBlank() }?.let { File(it) },
+                                            filter = listOf(Dateidialog.Filter("Audio", listOf("wav", "mp3", "flac", "ogg", "m4a")))
+                                        ) { viewModel.importAudio(it.first()) }
                                     },
                                     onShowZeitstempel = { showZeitstempelDialog = true },
                                     isFocused = activePanelIndex == 3
@@ -1168,13 +1195,10 @@ fun CompareScreen(
                                     onClick = {
                                         contextMenuAnnotationId = null
                                         viewModel.zoomToRange(ann.startTimeSec, ann.endTimeSec)
-                                        val chooser = javax.swing.JFileChooser().apply {
-                                            dialogTitle = "Sonogramm-Bild zum Vergleichen"
-                                            fileFilter = javax.swing.filechooser.FileNameExtensionFilter("Bilder (PNG, JPG)", "png", "jpg", "jpeg")
-                                        }
-                                        if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                                            viewModel.importSonogramImage(chooser.selectedFile)
-                                        }
+                                        waehleDateien(
+                                            titel = "Sonogramm-Bild zum Vergleichen",
+                                            filter = listOf(Dateidialog.Filter("Bilder (PNG, JPG)", listOf("png", "jpg", "jpeg")))
+                                        ) { viewModel.importSonogramImage(it.first()) }
                                     },
                                     leadingIcon = { Icon(Icons.Default.Image, null) }
                                 )
@@ -1183,13 +1207,10 @@ fun CompareScreen(
                                     onClick = {
                                         contextMenuAnnotationId = null
                                         viewModel.zoomToRange(ann.startTimeSec, ann.endTimeSec)
-                                        val chooser = javax.swing.JFileChooser().apply {
-                                            dialogTitle = "Audio zum Vergleichen"
-                                            fileFilter = javax.swing.filechooser.FileNameExtensionFilter("Audio (WAV, MP3, FLAC, M4A)", "wav", "mp3", "flac", "m4a", "m4p")
-                                        }
-                                        if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                                            viewModel.importCompareFile(chooser.selectedFile)
-                                        }
+                                        waehleDateien(
+                                            titel = "Audio zum Vergleichen",
+                                            filter = listOf(Dateidialog.Filter("Audio (WAV, MP3, FLAC, M4A)", listOf("wav", "mp3", "flac", "m4a", "m4p")))
+                                        ) { viewModel.importCompareFile(it.first()) }
                                     },
                                     leadingIcon = { Icon(Icons.Default.AudioFile, null) }
                                 )

@@ -207,9 +207,17 @@ class PlaybackManager(
                     else -> return@launch
                 }
 
-                // Die Lautstaerke-Kurve gilt fuer den Export, nicht fuers Abspielen. Die
-                // Abspiel-Lautstaerke setzt der AudioPlayer (setzeWiedergabeVerstaerkung).
-                val finalSegment = playSegment
+                // Signalweg: Original -> Kurve (Fades) -> Sonogramm, Export, Wiedergabe.
+                // Die Abhoerlautstaerke wirkt danach nur auf den Ausgang (AudioPlayer.verstaerkung).
+                val finalSegment = if (volumeEnvelopeActive && volumeEnvelope.isNotEmpty()) {
+                    val samples = playSegment.samples.copyOf()
+                    val sr = playSegment.sampleRate
+                    for (i in samples.indices) {
+                        val timeSec = viewStartSec + i.toFloat() / sr
+                        samples[i] *= gainDbToLinear(volumeEnvelope.gainAtTime(timeSec))
+                    }
+                    AudioSegment(samples, sr)
+                } else playSegment
 
                 onStatusUpdate("")
                 // Segment fuer Loop-Restart merken (AP-29)
@@ -231,7 +239,9 @@ class PlaybackManager(
         deltaSec: Float,
         audioSegment: AudioSegment?,
         pcmCache: PcmCacheFile?,
-        totalDurationSec: Float
+        totalDurationSec: Float,
+        volumeEnvelope: List<VolumePoint> = emptyList(),
+        volumeEnvelopeActive: Boolean = false
     ) {
         if (!_state.value.isPlaying && !_state.value.isPaused) return
         if (audioSegment == null && pcmCache == null) return
@@ -240,11 +250,19 @@ class PlaybackManager(
         val newPos = (currentPos + deltaSec).coerceIn(0f, totalDurationSec - 0.1f)
 
         // Audio-Segment ab neuer Position bis Ende laden
-        val newSeg = if (audioSegment != null) {
+        val rohSeg = if (audioSegment != null) {
             audioSegment.subRangeSec(newPos, totalDurationSec)
         } else {
             pcmCache!!.readRange(newPos, totalDurationSec)
         }
+        // Kurve (Fades) auch nach dem Springen hoerbar
+        val newSeg = if (volumeEnvelopeActive && volumeEnvelope.isNotEmpty()) {
+            val samples = rohSeg.samples.copyOf()
+            for (i in samples.indices) {
+                samples[i] *= gainDbToLinear(volumeEnvelope.gainAtTime(newPos + i.toFloat() / rohSeg.sampleRate))
+            }
+            AudioSegment(samples, rohSeg.sampleRate)
+        } else rohSeg
 
         // seekWithOffset: kein STOPPED-Emission, kein position=0 → kein UI-Flicker
         audioPlayer.seekWithOffset(newSeg, newPos)

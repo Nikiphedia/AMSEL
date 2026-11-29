@@ -6,9 +6,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.io.File
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 /**
  * Dialog: Vergleichsdatei oder Referenz-Sonogramm importieren.
@@ -26,6 +25,7 @@ internal fun CompareImportDialog(
     var selectedTab by remember { mutableStateOf(0) }
     var searchText by remember { mutableStateOf("") }
     var showSuggestions by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -58,8 +58,10 @@ internal fun CompareImportDialog(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(onClick = {
-                            val file = showFileChooser()
-                            if (file != null) onImportFile(file)
+                            scope.launch {
+                                val file = showFileChooser()
+                                if (file != null) onImportFile(file)
+                            }
                         }) {
                             Text("Datei waehlen...")
                         }
@@ -133,21 +135,10 @@ internal fun CompareImportDialog(
     )
 }
 
-internal fun showFileChooser(): File? {
-    val chooser = JFileChooser().apply {
-        dialogTitle = "Datei oeffnen (Audio oder Sonogramm-Bild)"
-        addChoosableFileFilter(FileNameExtensionFilter(
-            "Audio-Dateien (WAV, MP3, FLAC, OGG, M4A)",
-            "wav", "mp3", "flac", "ogg", "m4a", "aac"
-        ))
-        addChoosableFileFilter(FileNameExtensionFilter(
-            "Sonogramm-Bilder (PNG, JPG)",
-            "png", "jpg", "jpeg"
-        ))
-        fileFilter = choosableFileFilters[0]  // Default: Audio
-        isAcceptAllFileFilterUsed = true
-    }
-    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-        chooser.selectedFile
-    } else null
-}
+internal suspend fun showFileChooser(): File? = Dateidialog.oeffnen(
+    titel = "Datei oeffnen (Audio oder Sonogramm-Bild)",
+    filter = listOf(
+        Dateidialog.Filter("Audio-Dateien (WAV, MP3, FLAC, OGG, M4A)", listOf("wav", "mp3", "flac", "ogg", "m4a", "aac")),
+        Dateidialog.Filter("Sonogramm-Bilder (PNG, JPG)", listOf("png", "jpg", "jpeg"))
+    )
+).firstOrNull()
