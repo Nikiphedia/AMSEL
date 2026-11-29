@@ -259,6 +259,24 @@ class AudioManager(
     // ====================================================================
 
     /** Wechselt zum angegebenen Slice. Gibt Zeitbereich (startSec, endSec) zurueck oder null. */
+    /**
+     * Markiert in der Dateiauswahl den Abschnitt, der die Zeit [sec] enthaelt (bei Ueberlappung
+     * der, dessen Mitte naeher liegt). Aendert die Ansicht nicht.
+     */
+    fun markiereSliceBei(sec: Float) {
+        val activeId = _state.value.activeFileId ?: return
+        val fileState = _state.value.loadedFiles[activeId] ?: return
+        val sm = fileState.sliceManager ?: return
+        val slice = sm.slices.filter { sec >= it.startSec && sec <= it.endSec }
+            .minByOrNull { kotlin.math.abs((it.startSec + it.endSec) / 2f - sec) } ?: return
+        if (slice.index == fileState.activeSliceIndex) return
+        _state.update { s ->
+            val aktuell = s.loadedFiles[activeId] ?: return@update s
+            s.copy(loadedFiles = s.loadedFiles + (activeId to aktuell.copy(activeSliceIndex = slice.index)))
+        }
+        onStateChanged()
+    }
+
     fun selectSlice(sliceIndex: Int): Pair<Float, Float>? {
         val activeId = _state.value.activeFileId ?: return null
         val fileState = _state.value.loadedFiles[activeId] ?: return null

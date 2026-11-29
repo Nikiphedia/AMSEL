@@ -25,6 +25,10 @@ import ch.etasystems.amsel.core.classifier.OnnxBirdNetV3
 import ch.etasystems.amsel.core.classifier.ScanHerkunft
 import ch.etasystems.amsel.data.ModelEntry
 
+/** Anzeigename eines Modells; tragen mehrere denselben Namen, mit Dateiname zur Unterscheidung. */
+fun modellBezeichnung(m: ModelEntry, alle: List<ModelEntry>): String =
+    if (alle.count { it.name == m.name } > 1 && m.filename != "_python_bridge") "${m.name} (${m.filename})" else m.name
+
 /**
  * Nachfrage vor dem Scan: welche Erkennungen die Datei schon hat (Modell, Anzahl, bearbeitet)
  * und mit welchem Modell jetzt gescannt wird. Gleiches Modell ersetzt dessen offene Erkennungen,
@@ -77,7 +81,7 @@ fun ScanNachfrageDialog(
                         modifier = Modifier.selectable(selected = gewaehlt == m.filename, onClick = { gewaehlt = m.filename; fehler = "" })
                     ) {
                         RadioButton(selected = gewaehlt == m.filename, onClick = { gewaehlt = m.filename; fehler = "" })
-                        Text(m.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(modellBezeichnung(m, modelle), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 // Was passieren wird

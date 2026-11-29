@@ -75,11 +75,25 @@ data class KartenPunkt(
     val label: String,
     val status: PunktStatus,
     /** Wanduhrzeit, wenn bekannt (z.B. "06:00:55") */
-    val uhrzeit: String = ""
+    val uhrzeit: String = "",
+    /** Herkunft fuer den Modellvergleich (siehe ModellVergleich.quelle) */
+    val quelle: String = "",
+    /** Position nicht aus der Erkennung selbst, sondern vom Weg bzw. der Aufnahme */
+    val geschaetzt: Boolean = false
 )
 
-/** Weg einer Aufnahme (aus track.gpx). */
-data class KartenTrack(val audioFileId: String, val name: String, val punkte: List<Geo>)
+/** Weg einer Aufnahme (aus track.gpx); [zeiten] gleich lang wie [punkte], null = ohne Zeitstempel. */
+data class KartenTrack(
+    val audioFileId: String,
+    val name: String,
+    val punkte: List<Geo>,
+    val zeiten: List<java.time.Instant?> = emptyList(),
+    /** Ordner der Aufnahme (Session-Ordner); Segmente im selben Ordner teilen den Weg */
+    val ordner: String = ""
+)
+
+/** Anfang und Position einer Aufnahme laut Projekt (Aufnahme-Metadaten). */
+data class DateiOrt(val start: java.time.Instant?, val geo: Geo?)
 
 /** Kleinster Bereich, der alle Positionen enthaelt; null wenn keine. */
 data class GeoBereich(val minLat: Double, val maxLat: Double, val minLon: Double, val maxLon: Double) {

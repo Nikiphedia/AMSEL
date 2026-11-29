@@ -33,10 +33,58 @@ object Dateidialog {
 
     private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
+    /**
+     * Quelltext des eigenen Dialogs (Ressource) und Ablage der uebersetzten DLL. Der Dateiname
+     * traegt eine Pruefsumme des Quelltexts: aendert er sich, wird neu uebersetzt.
+     */
+    private val eigenerDialog: Pair<String, File>? by lazy {
+        try {
+            val quelle = Dateidialog::class.java.getResourceAsStream("/dateidialog/AmselDialog.cs")
+                ?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@lazy null
+            val summe = java.security.MessageDigest.getInstance("SHA-256").digest(quelle.toByteArray())
+                .take(6).joinToString("") { "%02x".format(it) }
+            val basis = System.getenv("LOCALAPPDATA")?.let { File(it) } ?: File(System.getProperty("user.home"))
+            quelle to File(basis, "AMSEL/dateidialog/AmselDialog-$summe.dll")
+        } catch (e: Exception) {
+            logger.warn("Quelltext des Dateidialogs nicht lesbar: {}", e.message)
+            null
+        }
+    }
+
     // Parameter kommen ueber Umgebungsvariablen, damit Pfade mit Sonderzeichen nicht gequotet werden muessen
+    // Zuerst der eigene Dialog (AmselDialog.cs: Adresszeile, Ansicht "Liste"), einmal uebersetzt und
+    // unter %LOCALAPPDATA%\AMSEL abgelegt; geht das nicht, die .NET-Klasse (Ansicht nicht einstellbar).
     private val skript = """
         ${'$'}ErrorActionPreference = 'Stop'
         [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        ${'$'}h = [IntPtr]::Zero
+        try { ${'$'}h = (Get-Process -Id ([int]${'$'}env:AMSEL_DLG_PID)).MainWindowHandle } catch { }
+        ${'$'}direkt = ${'$'}false
+        try {
+            ${'$'}dll = ${'$'}env:AMSEL_DLG_DLL
+            if (${'$'}dll -and ${'$'}env:AMSEL_DLG_CS) {
+                if (-not (Test-Path -LiteralPath ${'$'}dll)) {
+                    ${'$'}ordner = Split-Path -Parent ${'$'}dll
+                    New-Item -ItemType Directory -Force -Path ${'$'}ordner | Out-Null
+                    ${'$'}tmp = Join-Path ${'$'}ordner ([guid]::NewGuid().ToString() + '.dll')
+                    Add-Type -TypeDefinition ${'$'}env:AMSEL_DLG_CS -OutputAssembly ${'$'}tmp -OutputType Library
+                    try { Move-Item -LiteralPath ${'$'}tmp -Destination ${'$'}dll } catch { Remove-Item -LiteralPath ${'$'}tmp -ErrorAction SilentlyContinue }
+                }
+                Add-Type -Path ${'$'}dll
+                ${'$'}idx = [int]${'$'}env:AMSEL_DLG_FILTERINDEX
+                if (${'$'}env:AMSEL_DLG_ART -eq 'speichern') {
+                    ${'$'}r = [AmselDialog.Dialog]::Speichern(${'$'}env:AMSEL_DLG_TITEL, ${'$'}env:AMSEL_DLG_FILTER, ${'$'}idx, ${'$'}env:AMSEL_DLG_START, ${'$'}env:AMSEL_DLG_NAME, ${'$'}h.ToInt64())
+                } else {
+                    ${'$'}r = [AmselDialog.Dialog]::Oeffnen(${'$'}env:AMSEL_DLG_TITEL, ${'$'}env:AMSEL_DLG_FILTER, ${'$'}idx, (${'$'}env:AMSEL_DLG_MEHRERE -eq '1'), (${'$'}env:AMSEL_DLG_ORDNER -eq '1'), ${'$'}env:AMSEL_DLG_PLATZHALTER, ${'$'}env:AMSEL_DLG_START, ${'$'}h.ToInt64())
+                }
+                ${'$'}direkt = ${'$'}true
+                if (${'$'}r) {
+                    [Console]::Out.WriteLine(${'$'}r[0])
+                    for (${'$'}i = 1; ${'$'}i -lt ${'$'}r.Length; ${'$'}i++) { [Console]::Out.WriteLine('P:' + ${'$'}r[${'$'}i]) }
+                }
+            }
+        } catch { [Console]::Out.WriteLine('W:' + ${'$'}_.Exception.Message) }
+        if (${'$'}direkt) { [Console]::Out.WriteLine('ENDE'); exit 0 }
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.Application]::EnableVisualStyles()
         if (${'$'}env:AMSEL_DLG_ART -eq 'speichern') {
@@ -63,7 +111,6 @@ object Dateidialog {
         }
         ${'$'}besitzer = ${'$'}null
         try {
-            ${'$'}h = (Get-Process -Id ([int]${'$'}env:AMSEL_DLG_PID)).MainWindowHandle
             if (${'$'}h -ne [IntPtr]::Zero) {
                 ${'$'}besitzer = New-Object System.Windows.Forms.NativeWindow
                 ${'$'}besitzer.AssignHandle(${'$'}h)
@@ -177,6 +224,10 @@ object Dateidialog {
         pb.environment().apply {
             putAll(parameter)
             put("AMSEL_DLG_PID", ProcessHandle.current().pid().toString())
+            eigenerDialog?.let { (quelle, dll) ->
+                put("AMSEL_DLG_CS", quelle)
+                put("AMSEL_DLG_DLL", dll.absolutePath)
+            }
         }
         pb.redirectErrorStream(true)
         val prozess = pb.start()
@@ -187,6 +238,7 @@ object Dateidialog {
             logger.warn("PowerShell-Dateidialog ohne Abschluss: {}", zeilen.take(5).joinToString(" | "))
             return null
         }
+        zeilen.filter { it.startsWith("W:") }.forEach { logger.warn("Eigener Dateidialog nicht verfuegbar, nehme .NET: {}", it.removePrefix("W:")) }
         val index = zeilen.firstOrNull { it.startsWith("I:") }?.removePrefix("I:")?.trim()?.toIntOrNull() ?: 1
         val dateien = zeilen.filter { it.startsWith("P:") }.map { File(it.removePrefix("P:").trim()) }
         return index to dateien

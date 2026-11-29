@@ -83,6 +83,36 @@ fun CompareScreen(
     var importAusProjektOrdner by remember { mutableStateOf(false) }
     // Pfad, den der Dateidialog geliefert hat und den AMSEL nicht laden kann (fuer die Meldung)
     var importEingabe by remember { mutableStateOf("") }
+    // Modellvergleich: Tabelle statt Annotationsliste, Sonogramm und Karte nach Modell
+    var modellVergleich by remember { mutableStateOf(false) }
+    // Artnamen in der Sprache aus den Einstellungen; beim Einschalten des Vergleichs neu gelesen
+    val vergleichSprache = remember(modellVergleich) {
+        when (ch.etasystems.amsel.data.SettingsStore.load().speciesLanguage) {
+            "EN" -> "en"
+            "SCIENTIFIC" -> "scientific"
+            else -> "de"
+        }
+    }
+    val vergleich = remember(uiState.annotations, modellVergleich, vergleichSprache) {
+        if (modellVergleich) ch.etasystems.amsel.core.classifier.ModellVergleich.vergleiche(uiState.annotations, vergleichSprache) else null
+    }
+    // Im Vergleich: Markierungen im Sonogramm nach Quelle gefaerbt und mit Kurzname beschriftet
+    val sonogrammAnnotationen = remember(uiState.annotations, vergleich) {
+        if (vergleich == null) uiState.annotations
+        else uiState.annotations.map { a ->
+            if (!a.isBirdNetDetection) a
+            else {
+                val q = ch.etasystems.amsel.core.classifier.ModellVergleich.quelle(a)
+                val i = vergleich.quellen.indexOf(q).coerceAtLeast(0)
+                a.copy(
+                    colorIndex = (i * 3 + 1) % ch.etasystems.amsel.core.annotation.ANNOTATION_COLORS.size,
+                    label = "${ch.etasystems.amsel.ui.annotation.quellenKurz(q)}: " +
+                        ch.etasystems.amsel.core.classifier.ModellVergleich.artName(a, vergleichSprache) +
+                        (Regex("\\s*\\(\\d+%\\)\\s*$").find(a.label)?.value ?: "")
+                )
+            }
+        }
+    }
     // Nachfrage vor dem Scan: vorhandene Erkennungen und Modellwahl
     var scanNachfrage by remember { mutableStateOf(false) }
     if (scanNachfrage) {
@@ -127,6 +157,8 @@ fun CompareScreen(
             quelle = kartenQuelle,
             onZeigeAnnotation = viewModel::zeigeAnnotation,
             onAbspielen = viewModel::togglePlayPause,
+            nachModell = modellVergleich,
+            ladeDateiOrte = viewModel::kartenDateiOrte,
             onSchliessen = { karteOffen = false }
         )
     }
@@ -693,6 +725,8 @@ fun CompareScreen(
             onExportReport = viewModel::exportReport,
             onKarte = { karteOffen = !karteOffen },
             karteOffen = karteOffen,
+            onModellVergleich = { modellVergleich = !modellVergleich },
+            modellVergleichAktiv = modellVergleich,
             onStapel = { stapelOffen = true },
             stapelOffen = stapelOffen,
             // AP-89: Raven-Import
@@ -845,7 +879,32 @@ fun CompareScreen(
                     Box(modifier = Modifier.width(2.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                 }
                 Column(modifier = Modifier.width(sidebarWidth.dp).fillMaxHeight()) {
-                    AnnotationPanel(
+                    if (vergleich != null) ch.etasystems.amsel.ui.annotation.ModellVergleichPanel(
+                        ergebnis = vergleich,
+                        aktiveAnnotationId = uiState.activeAnnotationId,
+                        onZeige = viewModel::zeigeAnnotation,
+                        onExport = {
+                            val audio = uiState.audioFile
+                            val start = lastExportDir ?: savedSettings.resolvedExportDir() ?: audio?.absoluteFile?.parentFile
+                            mitDateidialog {
+                                val ziel = Dateidialog.speichern(
+                                    titel = "Modellvergleich exportieren",
+                                    vorschlag = File(start, (audio?.nameWithoutExtension ?: "vergleich") + "_modellvergleich.csv"),
+                                    filter = listOf(Dateidialog.Filter("CSV (*.csv)", listOf("csv")))
+                                )
+                                if (ziel != null) {
+                                    var datei = ziel.datei
+                                    if (!datei.name.endsWith(".csv", ignoreCase = true)) datei = File(datei.absolutePath + ".csv")
+                                    lastExportDir = datei.parentFile
+                                    ch.etasystems.amsel.core.classifier.ModellVergleich.schreibeCsv(datei, vergleich, audio?.name.orEmpty())
+                                }
+                            }
+                        },
+                        modifier = if (activePanelIndex == 0 || activePanelIndex == 1)
+                            Modifier.weight(1f)
+                        else
+                            Modifier.heightIn(min = 60.dp, max = 120.dp)
+                    ) else AnnotationPanel(
                         annotations = uiState.annotations,
                         activeAnnotationId = uiState.activeAnnotationId,
                         editingLabelId = uiState.editingLabelId,
@@ -1042,7 +1101,7 @@ fun CompareScreen(
                         viewStartSec = uiState.viewStartSec,
                         viewEndSec = uiState.viewEndSec,
                         totalDurationSec = uiState.totalDurationSec,
-                        annotations = uiState.annotations,
+                        annotations = sonogrammAnnotationen,
                         playbackPositionSec = {
                             if (uiState.isPlaying || uiState.isPaused) playbackPosition.value else null
                         },
@@ -1125,7 +1184,7 @@ fun CompareScreen(
                             selectionMode = uiState.selectionMode,
                             viewStartSec = uiState.viewStartSec,
                             viewEndSec = uiState.viewEndSec,
-                            annotations = uiState.annotations,
+                            annotations = sonogrammAnnotationen,
                             activeAnnotationId = uiState.activeAnnotationId,
                             onAnnotationClicked = viewModel::selectAnnotation,
                             onAnnotationRightClicked = { annId, px, py ->

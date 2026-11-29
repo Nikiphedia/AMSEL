@@ -78,6 +78,9 @@ private class Nachfrage(
 
 private enum class Stand { WARTET, LAEUFT, FERTIG, UEBERSPRUNGEN, FEHLER }
 
+private val DATUM = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+private val DATUM_ZEIT = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+
 private class Zeile(val eintrag: StapelEintrag) {
     var stand by mutableStateOf(Stand.WARTET)
     var meldung by mutableStateOf("")
@@ -218,7 +221,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                                 z.meldung = "scannen (${ScanHerkunft.artFuerDatei(antwort.modellDatei)})..."
                                 viewModel.stapelScan(antwort.modellDatei, antwort.auchAeltere)
                                 gescannt = true
-                                teile += "gescannt mit ${modelle.firstOrNull { it.filename == antwort.modellDatei }?.name ?: antwort.modellDatei}"
+                                teile += "gescannt mit ${modelle.firstOrNull { it.filename == antwort.modellDatei }?.let { ch.etasystems.amsel.ui.compare.modellBezeichnung(it, modelle) } ?: antwort.modellDatei}"
                             }
                         }
                     }
@@ -268,6 +271,17 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        // Zeitraum der gefundenen Aufnahmen (ohne reine Dateidaten)
+        val zeiten = zeilen.mapNotNull { z -> z.eintrag.zeitpunkt?.takeIf { !z.eintrag.zeitAusDateidatum } }
+        if (!suche && zeiten.isNotEmpty()) {
+            val von = zeiten.min().toLocalDate()
+            val bis = zeiten.max().toLocalDate()
+            Text(
+                "Zeitraum: " + (if (von == bis) von.format(DATUM) else "${von.format(DATUM)} bis ${bis.format(DATUM)}") +
+                    (if (zeilen.any { it.eintrag.zeitAusDateidatum }) "  (grau = nur Dateidatum)" else ""),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         HorizontalDivider()
 
         // Aufgaben
@@ -309,7 +323,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.selectable(selected = modell == m.filename, enabled = !laeuft, onClick = { modell = m.filename })) {
                         RadioButton(selected = modell == m.filename, enabled = !laeuft, onClick = { modell = m.filename })
-                        Text(m.name, style = MaterialTheme.typography.bodySmall)
+                        Text(ch.etasystems.amsel.ui.compare.modellBezeichnung(m, modelle), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -369,6 +383,14 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                         style = MaterialTheme.typography.labelMedium,
                         color = if (z.stand == Stand.FEHLER) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.width(24.dp)
+                    )
+                    // Datum und Uhrzeit der Aufnahme; grau, wenn nur das Dateidatum bekannt ist
+                    Text(
+                        z.eintrag.zeitpunkt?.format(DATUM_ZEIT).orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (z.eintrag.zeitAusDateidatum) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(120.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

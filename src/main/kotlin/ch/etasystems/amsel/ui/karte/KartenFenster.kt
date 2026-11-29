@@ -60,8 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
+import ch.etasystems.amsel.core.classifier.ModellVergleich
+import ch.etasystems.amsel.core.karte.DateiOrt
 import ch.etasystems.amsel.core.karte.Geo
 import ch.etasystems.amsel.core.karte.GeoBereich
+import ch.etasystems.amsel.ui.annotation.quellenFarbe
 import ch.etasystems.amsel.core.karte.KachelLader
 import ch.etasystems.amsel.core.karte.Kartengrundlage
 import ch.etasystems.amsel.core.karte.KartenDaten
@@ -111,7 +114,11 @@ fun KartenFenster(
     quelle: CompareViewModel.KartenQuelle,
     onZeigeAnnotation: (String) -> Unit,
     onAbspielen: () -> Unit,
-    onSchliessen: () -> Unit
+    onSchliessen: () -> Unit,
+    /** Modellvergleich: Punkte nach Modell gefaerbt, je Modell ein- und ausblendbar */
+    nachModell: Boolean = false,
+    /** Anfang und Position je Datei (fuer Erkennungen ohne eigene Position) */
+    ladeDateiOrte: suspend () -> Map<String, DateiOrt> = { emptyMap() }
 ) {
     Window(
         onCloseRequest = onSchliessen,
@@ -128,7 +135,7 @@ fun KartenFenster(
     ) {
         AmselTheme {
             Surface(modifier = Modifier.fillMaxSize()) {
-                KartenInhalt(quelle, onZeigeAnnotation)
+                KartenInhalt(quelle, onZeigeAnnotation, nachModell, ladeDateiOrte)
             }
         }
     }
@@ -138,7 +145,9 @@ fun KartenFenster(
 @Composable
 private fun KartenInhalt(
     quelle: CompareViewModel.KartenQuelle,
-    onZeigeAnnotation: (String) -> Unit
+    onZeigeAnnotation: (String) -> Unit,
+    nachModell: Boolean,
+    ladeDateiOrte: suspend () -> Map<String, DateiOrt>
 ) {
     var grundlage by remember { mutableStateOf(Kartengrundlage.SWISSTOPO_KARTE) }
     var zoom by remember { mutableStateOf(8) }
@@ -152,13 +161,22 @@ private fun KartenInhalt(
     val textMesser = rememberTextMeasurer()
     val dichte = LocalDensity.current
 
-    val punkte = remember(quelle.annotationen, quelle.aktiveDateiId) {
-        KartenDaten.punkte(quelle.annotationen, quelle.aktiveDateiId)
-    }
     var tracks by remember { mutableStateOf<List<KartenTrack>>(emptyList()) }
+    var dateiOrte by remember { mutableStateOf<Map<String, DateiOrt>>(emptyMap()) }
     LaunchedEffect(quelle.dateien) {
         tracks = withContext(Dispatchers.IO) { KartenDaten.tracks(quelle.dateien) }
+        dateiOrte = ladeDateiOrte()
     }
+    val allePunkte = remember(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte) {
+        KartenDaten.punkte(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte, quelle.dateien)
+    }
+    // Modellvergleich: Quellen in derselben Reihenfolge und Farbe wie Tabelle und Sonogramm
+    val quellen = remember(allePunkte) {
+        allePunkte.map { it.quelle }.filter { it.isNotEmpty() }.distinct()
+            .sortedWith(compareBy<String>({ it in setOf("pirol", "sitta", "import") }, { ModellVergleich.quellenName(it) }))
+    }
+    var versteckt by remember { mutableStateOf(emptySet<String>()) }
+    val punkte = if (nachModell) allePunkte.filter { it.quelle !in versteckt } else allePunkte
     val bereich = remember(punkte, tracks) {
         GeoBereich.um(punkte.map { it.geo } + tracks.flatMap { it.punkte })
     }
@@ -229,12 +247,17 @@ private fun KartenInhalt(
         }
     }
 
-    // Gruppen fuer Zeichnen und Klick
+    // Gruppen fuer Zeichnen und Klick. Im Modellvergleich je Quelle eigene Gruppen, seitlich
+    // versetzt, damit sie bei stehender Aufnahme (alle am selben Ort) nebeneinander sichtbar sind.
     val gruppen = run {
         val liste = ArrayList<Gruppe>()
         for (p in punkte) {
-            val pos = aufSchirm(p.geo)
-            val g = liste.firstOrNull { (it.pos - pos).getDistance() < GRUPPEN_RADIUS_PX }
+            val versatz = if (nachModell && quellen.size > 1)
+                (quellen.indexOf(p.quelle) - (quellen.size - 1) / 2f) * 2.2f * GRUPPEN_RADIUS_PX else 0f
+            val pos = aufSchirm(p.geo) + Offset(versatz, 0f)
+            val g = liste.firstOrNull {
+                (it.pos - pos).getDistance() < GRUPPEN_RADIUS_PX && (!nachModell || it.punkte[0].quelle == p.quelle)
+            }
             if (g != null) g.punkte += p else liste += Gruppe(pos, mutableListOf(p))
         }
         liste
@@ -254,7 +277,17 @@ private fun KartenInhalt(
             }
             TextButton(onClick = { einpassen() }, enabled = bereich != null) { Text("Alles zeigen") }
             Spacer(Modifier.weight(1f))
-            for (s in PunktStatus.entries) {
+            if (nachModell) {
+                // Je Modell ein- und ausblenden
+                quellen.forEachIndexed { i, q ->
+                    FilterChip(
+                        selected = q !in versteckt,
+                        onClick = { versteckt = if (q in versteckt) versteckt - q else versteckt + q },
+                        label = { Text(ModellVergleich.quellenName(q)) },
+                        leadingIcon = { Box(Modifier.size(10.dp).background(quellenFarbe(i), CircleShape)) }
+                    )
+                }
+            } else for (s in PunktStatus.entries) {
                 Box(Modifier.size(10.dp).background(farbe(s), CircleShape))
                 Text(
                     when (s) {
@@ -313,9 +346,10 @@ private fun KartenInhalt(
                     .onPointerEvent(PointerEventType.Move) { ereignis ->
                         val ort = ereignis.changes.firstOrNull()?.position ?: return@onPointerEvent
                         val g = gruppen.firstOrNull { (it.pos - ort).getDistance() < GRUPPEN_RADIUS_PX }
-                        hinweis = when {
+                        val vorsatz = if (nachModell && g != null) ModellVergleich.quellenName(g.punkte[0].quelle) + ": " else ""
+                        hinweis = vorsatz + when {
                             g == null -> ""
-                            g.punkte.size == 1 -> g.punkte[0].let { "${it.uhrzeit}  ${it.label}".trim() }
+                            g.punkte.size == 1 -> g.punkte[0].let { "${it.uhrzeit}  ${it.label}".trim() + if (it.geschaetzt) "  (Ort vom Weg)" else "" }
                             else -> "${g.punkte.size} Erkennungen: ${g.punkte.map { it.label.substringBefore(" (") }.distinct().take(4).joinToString(", ")}"
                         }
                     }
@@ -345,7 +379,8 @@ private fun KartenInhalt(
                     val aktiv = g.punkte.any { it.annotationId == quelle.aktiveAnnotationId }
                     val r = if (g.punkte.size > 1) 11f else 7f
                     drawCircle(if (aktiv) Color.White else Color.Black, r + 2.5f, g.pos)
-                    drawCircle(farbe(status), r, g.pos)
+                    val fuellung = if (nachModell) quellenFarbe(quellen.indexOf(g.punkte[0].quelle).coerceAtLeast(0)) else farbe(status)
+                    drawCircle(fuellung, r, g.pos)
                     if (g.punkte.size > 1) {
                         val text = textMesser.measure(
                             g.punkte.size.toString(),

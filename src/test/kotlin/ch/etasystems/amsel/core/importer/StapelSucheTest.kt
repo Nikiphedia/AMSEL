@@ -2,10 +2,13 @@ package ch.etasystems.amsel.core.importer
 
 import java.io.File
 import java.nio.file.Files
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** Synthetische Ordner, keine echten Aufnahmen. */
 class StapelSucheTest {
@@ -37,5 +40,24 @@ class StapelSucheTest {
         val sitta = alle.getValue("20261024T003000Z-401005.wav")
         assertEquals(StapelArt.SITTA_AUFNAHME, sitta.art)
         assertEquals(listOf("20261024T003000Z-401005-ortung.Table.1.selections.txt"), sitta.sittaTabellen.map { it.name })
+        // Ohne startedAt bzw. bei normalen Aufnahmen: Dateidatum
+        assertEquals(true, alle.getValue("a.wav").zeitAusDateidatum)
+        assertEquals(true, alle.getValue("s1").zeitAusDateidatum)
+        assertEquals(false, sitta.zeitAusDateidatum)
+    }
+
+    @Test
+    fun `Beginn aus session json und Sitta-Name`() {
+        // startedAt traegt die Ortszeit mit Offset: diese Uhrzeit gilt
+        assertEquals(
+            LocalDateTime.of(2026, 5, 12, 5, 41, 7),
+            StapelSuche.sessionBeginn("""{"sessionId":"x","startedAt":"2026-05-12T05:41:07.250+02:00"}""")?.withNano(0)
+        )
+        assertNull(StapelSuche.sessionBeginn("{}"))
+        // Sitta: UTC im Namen, Zuerich im Oktober = UTC+2
+        assertEquals(
+            LocalDateTime.of(2026, 10, 24, 2, 30, 0),
+            StapelSuche.sittaBeginn("20261024T003000Z-401005.wav", ZoneId.of("Europe/Zurich"))
+        )
     }
 }

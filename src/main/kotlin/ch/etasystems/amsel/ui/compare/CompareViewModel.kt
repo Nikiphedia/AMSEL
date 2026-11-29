@@ -844,6 +844,27 @@ class CompareViewModel {
     }
 
     /**
+     * Fuer die Karte: Anfang (Ortszeit -> Zeitpunkt) und Position jeder Datei aus den
+     * Aufnahme-Metadaten des Projekts. Leer ohne Projekt.
+     */
+    suspend fun kartenDateiOrte(): Map<String, ch.etasystems.amsel.core.karte.DateiOrt> = withContext(Dispatchers.IO) {
+        val pf = projectManager.state.value.projectFile ?: return@withContext emptyMap()
+        val projekt = try { ProjectStore.load(pf) } catch (_: Exception) { return@withContext emptyMap() }
+        projekt.audioFiles.associate { ref ->
+            val m = ref.recordingMeta
+            val start = try {
+                if (m == null || m.date.isBlank() || m.time.isBlank()) null
+                else java.time.LocalDate.parse(m.date.trim())
+                    .atTime(java.time.LocalTime.parse(m.time.trim().let { if (it.length == 5) "$it:00" else it }))
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant()
+            } catch (_: Exception) { null }
+            val geo = m?.takeIf { it.latitude != 0.0 && it.longitude != 0.0 }
+                ?.let { ch.etasystems.amsel.core.karte.Geo(it.latitude, it.longitude) }
+            ref.id to ch.etasystems.amsel.core.karte.DateiOrt(start, geo)
+        }
+    }
+
+    /**
      * Von der Karte: Annotation waehlen und im Sonogramm dorthin zoomen (mit Vor-/Nachlauf aus
      * den Einstellungen). Gehoert sie zu einer anderen Datei, wird diese zuerst geladen.
      */
@@ -1432,10 +1453,17 @@ class CompareViewModel {
     // Zoom-Navigation — delegiert an SpectrogramManager
     // ====================================================================
 
-    fun updateViewRange(startSec: Float, endSec: Float) = spectrogramManager.updateViewRange(startSec, endSec)
+    fun updateViewRange(startSec: Float, endSec: Float) {
+        spectrogramManager.updateViewRange(startSec, endSec)
+        audioManager.markiereSliceBei((startSec + endSec) / 2f)
+    }
     fun updateViewRangeLive(startSec: Float, endSec: Float) = spectrogramManager.updateViewRangeLive(startSec, endSec)
     fun commitViewRange() = spectrogramManager.commitViewRange()
-    fun zoomToRange(startSec: Float, endSec: Float) = spectrogramManager.zoomToRange(startSec, endSec)
+    /** Zoomt; die Dateiauswahl markiert den Abschnitt, in dem die Ansicht jetzt liegt. */
+    fun zoomToRange(startSec: Float, endSec: Float) {
+        spectrogramManager.zoomToRange(startSec, endSec)
+        audioManager.markiereSliceBei((startSec + endSec) / 2f)
+    }
     fun zoomIn() = spectrogramManager.zoomIn()
     fun zoomOut() = spectrogramManager.zoomOut()
     fun zoomReset() = spectrogramManager.zoomReset()
