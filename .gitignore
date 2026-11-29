@@ -50,6 +50,12 @@ MASTER_BRIEFING.md
 Bugreport*.md
 Historisch/
 .claude/worktrees/
+# Abstimmung mit PIROL und Nachfolge-Prompt (intern)
+Antwort_PIROL_*.md
+PIROL_Schnittstelle.md
+PROMPT_NACHFOLGER.md
+# Echte PIROL-Sessions enthalten Koordinaten: nie ins Repo
+Beispiel_PIROL_*/
 
 # Signatur-Zertifikate, Installer, Archive, lokale Projekt- und Tool-Dateien
 *.pfx
