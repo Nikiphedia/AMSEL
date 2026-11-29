@@ -311,7 +311,9 @@ class CompareViewModel {
             activeAnnotationId = { _uiState.value.activeAnnotationId },
             sliceManager = { _uiState.value.sliceManager },
             audioSampleRate = { _uiState.value.audioSampleRate },
-            activeAudioFileId = { audioManager.state.value.activeFileId ?: "" }
+            activeAudioFileId = { audioManager.state.value.activeFileId ?: "" },
+            kanaele = { audioManager.state.value.activeFile?.kanaele ?: 1 },
+            gestoerteKanaele = { audioManager.state.value.activeFile?.gestoerteKanaele ?: emptyList() }
         ),
         annotationManager = annotationManager,
         xenoCantoApi = xenoCantoApi,

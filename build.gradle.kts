@@ -56,7 +56,8 @@ tasks.test {
 tasks.register<JavaExec>("benchmark") {
     group = "verification"
     description = "Misst Dekodierung, Uebersicht, BirdNET-Scan und Aehnlichkeitssuche an einer Audiodatei"
-    mainClass.set("ch.etasystems.amsel.benchmark.BenchmarkKt")
+    // Anderer Messlauf im selben Klassenpfad: -PbenchMain=<Klasse>, z.B. ch.etasystems.amsel.benchmark.ResampleMessungKt
+    mainClass.set((findProperty("benchMain") as String?) ?: "ch.etasystems.amsel.benchmark.BenchmarkKt")
     classpath = sourceSets["test"].runtimeClasspath
     // Optional: Heap begrenzen, z.B. -PbenchHeap=256m (zeigt, ob der Import mit wenig Speicher auskommt)
     (findProperty("benchHeap") as String?)?.let { maxHeapSize = it }

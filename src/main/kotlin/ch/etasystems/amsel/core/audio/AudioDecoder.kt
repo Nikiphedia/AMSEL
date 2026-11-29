@@ -109,6 +109,48 @@ object AudioDecoder {
     }
 
     /**
+     * Zeitbereich mit allen Kanaelen getrennt (Mehrkanal-Scan). Ein Durchgang ueber den Bereich,
+     * blockweise (der Bytepuffer bleibt klein, auch bei hohen Raten).
+     * @return Abtastrate und je Kanal die Samples
+     */
+    fun decodeRangeAlleKanaele(file: File, startSec: Float, endSec: Float): Pair<Int, Array<FloatArray>> {
+        val pcmStream = openPcmStream(file)
+        pcmStream.use { stream ->
+            val format = stream.format
+            val kanaele = format.channels.coerceAtLeast(1)
+            val sampleRate = format.sampleRate.toInt()
+            val converter = MonoConverter(format)
+            val startFrame = (startSec * sampleRate).toLong().coerceAtLeast(0L)
+            // Bekannte Laenge begrenzt die Puffer (Ende hinter dem Dateiende: nur bis zum Ende)
+            val bisFrame = (endSec * sampleRate).toLong().let { if (stream.frameLength > 0) minOf(it, stream.frameLength) else it }
+            val gewuenscht = (bisFrame - startFrame).coerceIn(0L, Int.MAX_VALUE.toLong() - 8).toInt()
+            skipFully(stream, startFrame * converter.frameSize)
+
+            val daten = Array(kanaele) { FloatArray(gewuenscht) }
+            val block = 65_536
+            val bytes = ByteArray(block * converter.frameSize)
+            var gelesen = 0
+            while (gelesen < gewuenscht) {
+                val n = minOf(block, gewuenscht - gelesen)
+                val soll = n * converter.frameSize
+                var da = 0
+                while (da < soll) {
+                    val r = stream.read(bytes, da, soll - da)
+                    if (r <= 0) break
+                    da += r
+                }
+                val frames = da / converter.frameSize
+                if (frames <= 0) break
+                for (k in 0 until kanaele) converter.einKanal(bytes, k, frames, daten[k], gelesen)
+                gelesen += frames
+                if (frames < n) break
+            }
+            val ergebnis = if (gelesen == gewuenscht) daten else Array(kanaele) { daten[it].copyOf(gelesen) }
+            return sampleRate to ergebnis
+        }
+    }
+
+    /**
      * @property kanal tatsaechlich geladener Kanal (ab 1), 0 = Mittelwert aller Kanaele bzw. Mono-Datei
      * @property kanaele Kanalzahl der Quelldatei
      * @property gestoerteKanaele Kanaele (ab 1), die bei der Wahl des lautesten Kanals als gestoert
@@ -661,6 +703,10 @@ object AudioDecoder {
                 vorher[ch] = letzter
             }
         }
+
+        /** Kanal [ch] (0-basiert) eines Blocks nach [dst] ab [dstOffset]. */
+        fun einKanal(bytes: ByteArray, ch: Int, frames: Int, dst: FloatArray, dstOffset: Int) =
+            kanal(bytes, ch, frames, dst, dstOffset)
 
         /**
          * Kanal [ch] eines Blocks nach [dst] ab [dstOffset]. Die Formatwahl steht ausserhalb der Schleife:

@@ -77,6 +77,10 @@ internal fun TabAnalyse(
     gpuZustand: String = "CPU",
     gpuPrueftGerade: Boolean = false,
     onGpuPruefen: () -> Unit = {},
+    mehrkanalAlle: Boolean = false,
+    onMehrkanalAlleChanged: (Boolean) -> Unit = {},
+    mehrkanalMindestens: Int = 2,
+    onMehrkanalMindestensChanged: (Int) -> Unit = {},
     importKanal: Int = 0,
     onImportKanalChanged: (Int) -> Unit = {},
     sliceLengthMin: Float = 10f,
@@ -213,6 +217,41 @@ internal fun TabAnalyse(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = mehrkanalAlle,
+                onCheckedChange = { onMehrkanalAlleChanged(it) }
+            )
+            Column {
+                Text("Mehrkanal-Aufnahmen: alle Kanaele klassifizieren", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Jeder Kanal wird einzeln erkannt, gestoerte Kanaele ausgelassen. Dauert so viel laenger, " +
+                        "wie die Aufnahme Kanaele hat (Grafikkarte empfohlen).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (mehrkanalAlle) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Art gilt als erkannt ab", style = MaterialTheme.typography.bodySmall)
+                for (n in 1..4) {
+                    FilterChip(
+                        selected = mehrkanalMindestens == n,
+                        onClick = { onMehrkanalMindestensChanged(n) },
+                        label = { Text(if (n == 1) "1 Kanal" else "$n Kanaelen") }
+                    )
+                }
+            }
+            Text(
+                "1 = bester Kanal zaehlt (mehr Treffer, aber auch mehr Fehlarten). 2 = mindestens zwei Kanaele " +
+                    "im selben 3-s-Fenster (filtert Einzeltreffer, verliert sehr leise Rufe). " +
+                    "Gemessen an Sitta (4 Kanaele, Schwelle 0.5): lautester Kanal 10 Arten, 1 Kanal 23, ab 2 Kanaelen 8.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         OutlinedButton(onClick = onOpenModelManager) {

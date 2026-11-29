@@ -56,7 +56,11 @@ data class ClassificationAudioProvider(
     val activeAnnotationId: () -> String?,
     val sliceManager: () -> ch.etasystems.amsel.core.audio.SliceManager?,
     val audioSampleRate: () -> Int,
-    val activeAudioFileId: () -> String = { "" }
+    val activeAudioFileId: () -> String = { "" },
+    /** Kanalzahl der Quelldatei (Mehrkanal-Scan) */
+    val kanaele: () -> Int = { 1 },
+    /** Beim Laden als gestoert erkannte Kanaele (ab 1): der Mehrkanal-Scan laesst sie aus */
+    val gestoerteKanaele: () -> List<Int> = { emptyList() }
 )
 
 /**
@@ -784,38 +788,45 @@ class ClassificationManager(
             full.subRangeSec(startSec, endSec)
         }
 
-        val lesenMs = PerformanceLog.msSeit(startNano)
         val sr = audioSeg.sampleRate
-        // Nur klonen wenn in-place Modifikation noetig
+        // Mehrkanal-Scan: alle (nicht gestoerten) Kanaele aus der Quelldatei, nur wenn ihre Zeitachse
+        // zum geladenen Audio passt (kurze Aufnahmen werden aufgefuellt: dann wie bisher ein Kanal)
+        val kanalDaten = mehrkanalDaten(settings, startSec, endSec, sr, audioSeg.samples.size)
+        val lesenMs = PerformanceLog.msSeit(startNano)
+
+        // Lautstaerke-Kurve und Filter; nur klonen wenn in-place Modifikation noetig
         val needsVolumeEnvelope = audioData.volumeEnvelopeActive() && audioData.volumeEnvelope().isNotEmpty()
         val needsFilter = useFiltered
-        var samples = if (needsVolumeEnvelope || needsFilter) {
-            audioSeg.samples.clone()
-        } else {
-            audioSeg.samples  // Keine Kopie noetig
-        }
-
-        // Volume Envelope anwenden
         val volumeEnvelope = audioData.volumeEnvelope()
-        if (needsVolumeEnvelope) {
-            for (i in samples.indices) {
-                val timeSec = startSec + i.toFloat() / sr
-                samples[i] *= gainDbToLinear(volumeEnvelope.gainAtTime(timeSec))
+        suspend fun vorbereiten(roh: FloatArray, eigen: Boolean): FloatArray {
+            var samples = if ((needsVolumeEnvelope || needsFilter) && !eigen) roh.clone() else roh
+            if (needsVolumeEnvelope) {
+                for (i in samples.indices) {
+                    val timeSec = startSec + i.toFloat() / sr
+                    samples[i] *= gainDbToLinear(volumeEnvelope.gainAtTime(timeSec))
+                }
             }
+            if (useFiltered) {
+                samples = ch.etasystems.amsel.core.audio.FilteredAudio.apply(AudioSegment(samples, sr), filterConfig, audioData.maxFreqHz())
+            }
+            return samples
         }
-
-        // Spectral Filter
-        if (useFiltered) {
-            val seg = AudioSegment(samples, sr)
-            samples = ch.etasystems.amsel.core.audio.FilteredAudio.apply(seg, filterConfig, audioData.maxFreqHz())
-        }
+        val samples = vorbereiten(audioSeg.samples, eigen = false)
+        val kanalSamples = kanalDaten?.map { vorbereiten(it, eigen = true) }
 
         val vorbereitenMs = PerformanceLog.msSeit(startNano) - lesenMs
         val klassStart = System.nanoTime()
 
         // ONNX-first: BirdNET V3.0 direkt, Python-Bridge als Fallback
         val rawResults = try {
-            if (onnxClassifier.isAvailable()) {
+            if (onnxClassifier.isAvailable() && kanalSamples != null) {
+                val jeKanal = kanalSamples.map {
+                    onnxClassifier.classify(samples = it, sampleRate = sr, minConfidence = settings.birdnetMinConf, topN = 0)
+                }
+                ch.etasystems.amsel.core.classifier.KanalZusammenfuehrung.fuehreZusammen(
+                    jeKanal, settings.mehrkanalMindestens, settings.birdnetMinConf
+                )
+            } else if (onnxClassifier.isAvailable()) {
                 onnxClassifier.classify(
                     samples = samples,
                     sampleRate = sr,
@@ -865,12 +876,41 @@ class ClassificationManager(
             "  davon: Audio lesen ${PerformanceLog.f1(lesenMs)} ms, Lautstaerke/Filter ${PerformanceLog.f1(vorbereitenMs)} ms, " +
                 "Klassifikation ${PerformanceLog.f1(PerformanceLog.msSeit(klassStart))} ms " +
                 "(Umtakten ${PerformanceLog.f1(stats?.resampleMs ?: 0.0)} ms, Inferenz ${PerformanceLog.f1(stats?.inferenzMs ?: 0.0)} ms), " +
-                "${rawResults.size} Treffer, Filter ${if (useFiltered) "an" else "aus"}"
+                "${rawResults.size} Treffer, Filter ${if (useFiltered) "an" else "aus"}" +
+                (kanalSamples?.let { ", ${it.size} Kanaele einzeln, erkannt ab ${settings.mehrkanalMindestens}" } ?: "")
         )
 
         // Zeitstempel auf absolute Position verschieben
         return rawResults.map { r ->
             r.copy(startTime = r.startTime + startSec, endTime = r.endTime + startSec)
+        }
+    }
+
+    /**
+     * Mehrkanal-Scan: die Kanaele der Quelldatei fuer [startSec]..[endSec], ohne die gestoerten.
+     * @return null, wenn aus (Einstellung, Mono-Datei, weniger als 2 brauchbare Kanaele) oder die
+     *   Quelldatei nicht zur geladenen Zeitachse passt (andere Rate, aufgefuellte kurze Aufnahme)
+     */
+    private fun mehrkanalDaten(settings: AppSettings, startSec: Float, endSec: Float, sr: Int, monoLaenge: Int): List<FloatArray>? {
+        if (!settings.mehrkanalAlle || audioData.kanaele() < 2) return null
+        val datei = audioData.audioFile() ?: return null
+        return try {
+            val (rate, kanaele) = ch.etasystems.amsel.core.audio.AudioDecoder.decodeRangeAlleKanaele(datei, startSec, endSec)
+            val gestoert = audioData.gestoerteKanaele()
+            val genutzt = kanaele.indices.filter { (it + 1) !in gestoert }.map { kanaele[it] }
+            val laenge = genutzt.firstOrNull()?.size ?: 0
+            when {
+                genutzt.size < 2 -> null
+                rate != sr || kotlin.math.abs(laenge - monoLaenge) > sr / 10 -> {
+                    logger.warn("Mehrkanal-Scan: Quelldatei passt nicht zur Zeitachse ({} Hz/{} Samples gegen {} Hz/{}), nehme den geladenen Kanal",
+                        rate, laenge, sr, monoLaenge)
+                    null
+                }
+                else -> genutzt
+            }
+        } catch (e: Exception) {
+            logger.warn("Mehrkanal-Scan: Kanaele nicht lesbar ({}), nehme den geladenen Kanal", e.message)
+            null
         }
     }
 

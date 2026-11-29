@@ -220,6 +220,23 @@ fun main(args: Array<String>) {
     }
     println("Max. Heap: ${mb(Runtime.getRuntime().maxMemory())} MB")
 
+    // --alle-kanaele=<N>: Mehrkanal-Scan wie in der App (jeder Kanal einzeln, erkannt ab N Kanaelen)
+    args.firstOrNull { it.startsWith("--alle-kanaele=") }?.substringAfter("=")?.toIntOrNull()?.let { n ->
+        val minConf = SettingsStore.load().birdnetMinConf
+        val (lesen, lesenNs) = gemessen { AudioDecoder.decodeRangeAlleKanaele(langdatei, 0f, Float.MAX_VALUE / 2) }
+        val (rate, kanaele) = lesen
+        println("Alle Kanaele gelesen: ${kanaele.size} x ${kanaele[0].size} Samples bei $rate Hz in ${ms(lesenNs)} ms")
+        val (jeKanal, scanNs) = gemessen {
+            runBlocking { kanaele.map { classifier.classify(it, rate, minConfidence = minConf, topN = 0) } }
+        }
+        val zusammen = ch.etasystems.amsel.core.classifier.KanalZusammenfuehrung.fuehreZusammen(jeKanal, n, minConf)
+        val ueber = zusammen.filter { it.confidence >= 0.5f }
+        println("Scan ${kanaele.size} Kanaele: ${ms(scanNs)} ms, ${GpuInferenz.zustand}; ab $n Kanaelen: " +
+            "${ueber.size} Treffer >= 0.5, ${ueber.map { it.scientificName }.toSet().size} Arten")
+        classifier.close()
+        return
+    }
+
     val ausgabe = File("build/benchmark").also { it.mkdirs() }
     val minConf = SettingsStore.load().birdnetMinConf
     val waechter = HeapWaechter().also { it.start() }

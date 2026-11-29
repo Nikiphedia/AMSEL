@@ -212,6 +212,14 @@ class AudioDecoderTest {
             val gestreamt = ArrayList<Float>()
             AudioDecoder.decodeStreaming(file, chunkSizeSamples = 777, kanal = AudioDecoder.KANAL_MITTEL) { c, _ -> c.forEach { gestreamt.add(it) } }
             assertContentEquals(mittel, gestreamt.toFloatArray(), "Streaming bei $bits Bit")
+            // Bereich mit allen Kanaelen getrennt (Mehrkanal-Scan)
+            val von = 1234
+            val (r, alle) = AudioDecoder.decodeRangeAlleKanaele(file, von.toFloat() / rate, (frames + 50).toFloat() / rate)
+            assertEquals(rate, r)
+            assertEquals(kanaele, alle.size)
+            for (k in 0 until kanaele) {
+                assertContentEquals(FloatArray(frames - von) { wert(k, von + it) }, alle[k], "Kanal ${k + 1} Bereich bei $bits Bit")
+            }
         }
     }
 

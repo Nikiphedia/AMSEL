@@ -107,6 +107,8 @@ fun UnifiedSettingsDialog(
     var gpuOrdner by remember { mutableStateOf(settings.gpuBibliothekOrdner) }
     var gpuZustand by remember { mutableStateOf(GpuInferenz.zustand) }
     var gpuPrueftGerade by remember { mutableStateOf(false) }
+    var mehrkanalAlle by remember { mutableStateOf(settings.mehrkanalAlle) }
+    var mehrkanalMindestens by remember { mutableIntStateOf(settings.mehrkanalMindestens) }
     var prerollStr by remember { mutableStateOf("%.0f".format(settings.eventPrerollSec)) }
     var postrollStr by remember { mutableStateOf("%.0f".format(settings.eventPostrollSec)) }
     var soloPrerollStr by remember { mutableStateOf("%.0f".format(settings.soloPrerollSec)) }
@@ -275,6 +277,10 @@ fun UnifiedSettingsDialog(
                             onGpuInferenzChanged = { gpuInferenz = it },
                             gpuOrdner = gpuOrdner,
                             onGpuOrdnerChanged = { gpuOrdner = it },
+                            mehrkanalAlle = mehrkanalAlle,
+                            onMehrkanalAlleChanged = { mehrkanalAlle = it },
+                            mehrkanalMindestens = mehrkanalMindestens,
+                            onMehrkanalMindestensChanged = { mehrkanalMindestens = it },
                             gpuZustand = gpuZustand,
                             gpuPrueftGerade = gpuPrueftGerade,
                             onGpuPruefen = {
@@ -430,6 +436,8 @@ fun UnifiedSettingsDialog(
                             birdnetSkipSilence = birdnetSkipSilence,
                             gpuInferenz = gpuInferenz,
                             gpuBibliothekOrdner = gpuOrdner.trim().trim('"'),
+                            mehrkanalAlle = mehrkanalAlle,
+                            mehrkanalMindestens = mehrkanalMindestens.coerceIn(1, 8),
                             eventPrerollSec = preroll.coerceIn(0f, 60f),
                             eventPostrollSec = postroll.coerceIn(0f, 120f),
                             soloPrerollSec = soloPreroll.coerceIn(0f, 60f),

@@ -92,6 +92,23 @@ class AudioResamplerTest {
     }
 
     @Test
+    fun `96 und 384 kHz auf 32 kHz - Vogelband bleibt, Ultraschall faltet nicht herein`() {
+        // Ohne Tiefpass wuerde z.B. ein Fledermausruf bei 40 kHz (Rate 96 k) auf 8 kHz gespiegelt
+        for (rate in listOf(96_000, 384_000)) {
+            val vogel = sinus(12_000.0, rate)
+            val v = AudioResampler.resample(vogel, rate, 32_000)
+            assertTrue(abs(pegelDb(v) - pegelDb(vogel)) <= 0.5, "$rate: 12 kHz Pegelabweichung zu gross")
+            assertTrue(abs(frequenzHz(v, 32_000) - 12_000.0) <= 5.0, "$rate: Frequenz ${frequenzHz(v, 32_000)} Hz")
+            val ultraschall = listOf(20_000.0, 40_000.0) + if (rate > 200_000) listOf(100_000.0, 150_000.0) else emptyList()
+            for (f in ultraschall) {
+                val ein = sinus(f, rate)
+                val daempfung = pegelDb(ein) - pegelDb(AudioResampler.resample(ein, rate, 32_000))
+                assertTrue(daempfung >= 60.0, "$rate: $f Hz nur ${"%.1f".format(daempfung)} dB gedaempft")
+            }
+        }
+    }
+
+    @Test
     fun `1 kHz bleibt bei krummem Verhaeltnis 44100 auf 32000 erhalten`() {
         val eingang = sinus(1_000.0, 44_100)
         val ausgang = AudioResampler.resample(eingang, 44_100, 32_000)

@@ -176,6 +176,10 @@ data class AppSettings(
     val gpuInferenz: Boolean = false,
     /** Ordner mit cuDNN (und auf Wunsch CUDA) fuer die GPU. Leer = nur CUDA_PATH und PATH. */
     val gpuBibliothekOrdner: String = "",
+    /** Mehrkanal-Aufnahmen: jeden Kanal einzeln klassifizieren statt nur des geladenen (Kosten: x Kanalzahl). */
+    val mehrkanalAlle: Boolean = false,
+    /** Mehrkanal-Scan: Art gilt als erkannt, wenn so viele Kanaele sie im selben Fenster ueber der Schwelle haben. */
+    val mehrkanalMindestens: Int = 2,
     /** Event-Klick: Vorlauf in Sekunden (wie viel vor dem Event angezeigt wird) */
     val eventPrerollSec: Float = 10f,
     /** Event-Klick: Nachlauf in Sekunden (wie viel nach dem Event angezeigt wird) */
