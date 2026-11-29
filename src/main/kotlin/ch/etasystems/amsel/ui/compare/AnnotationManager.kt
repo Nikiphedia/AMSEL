@@ -83,6 +83,12 @@ class AnnotationManager(
         onStateChanged()
     }
 
+    /** Keine Annotation aktiv (z.B. vor einem Scan der ganzen Datei im Stapel). */
+    fun aktiveAufheben() {
+        _state.update { it.copy(activeAnnotationId = null, selection = null) }
+        onStateChanged()
+    }
+
     // ====================================================================
     // Annotation CRUD
     // ====================================================================

@@ -82,6 +82,12 @@ fun SonogramToolbar(
     onBypassBearbeitung: () -> Unit = {},
     onBypassAnsicht: () -> Unit = {},
     onBypassVolume: () -> Unit = {},
+    // Karte
+    onKarte: () -> Unit = {},
+    karteOffen: Boolean = false,
+    // Stapelverarbeitung
+    onStapel: () -> Unit = {},
+    stapelOffen: Boolean = false,
     // Report (U4)
     onExportReport: () -> Unit = {},
     // Arten-CSV (AP-4)
@@ -480,6 +486,36 @@ fun SonogramToolbar(
             }
 
             Spacer(modifier = Modifier.weight(1f))
+
+            // Stapelverarbeitung (eigenes Fenster)
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                tooltip = { PlainTooltip { Text("Stapel: viele Sessions/Aufnahmen importieren und scannen") } },
+                state = rememberTooltipState()
+            ) {
+                IconButton(onClick = onStapel) {
+                    Icon(
+                        Icons.Default.Layers,
+                        contentDescription = "Stapelverarbeitung",
+                        tint = if (stapelOffen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Karte: Weg und Erkennungen der geladenen Aufnahmen
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                tooltip = { PlainTooltip { Text("Karte: Weg und Erkennungen (OpenStreetMap / swisstopo)") } },
+                state = rememberTooltipState()
+            ) {
+                IconButton(onClick = onKarte, enabled = hasAudio) {
+                    Icon(
+                        Icons.Default.Map,
+                        contentDescription = "Karte",
+                        tint = if (karteOffen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             // Report (U4)
             TooltipBox(

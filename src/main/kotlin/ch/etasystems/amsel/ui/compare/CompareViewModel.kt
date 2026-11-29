@@ -208,6 +208,16 @@ class CompareViewModel {
     private val _uiState = MutableStateFlow(CompareUiState())
     val uiState: StateFlow<CompareUiState> = _uiState.asStateFlow()
 
+    /** Was die Karte braucht: alle Annotationen (aller Dateien) und die geladenen Audiodateien. */
+    data class KartenQuelle(
+        val annotationen: List<Annotation> = emptyList(),
+        val dateien: Map<String, File> = emptyMap(),
+        val aktiveDateiId: String = "",
+        val aktiveAnnotationId: String? = null
+    )
+    private val _kartenQuelle = MutableStateFlow(KartenQuelle())
+    val kartenQuelle: StateFlow<KartenQuelle> = _kartenQuelle.asStateFlow()
+
     /**
      * Playback-Position separat vom uiState (~30 Updates/s waehrend der Wiedergabe).
      * UI liest sie nur dort, wo sie gezeichnet wird — so rekomponiert nicht der ganze Screen.
@@ -511,6 +521,18 @@ class CompareViewModel {
             }.collect { _uiState.value = it }
         }
 
+        // Karte: alle Annotationen aller geladenen Dateien (uiState zeigt nur die der aktiven Datei)
+        scope.launch {
+            combine(annotationManager.state, audioManager.state) { an, au ->
+                KartenQuelle(
+                    annotationen = an.annotations,
+                    dateien = au.loadedFiles.mapValues { it.value.audioFile },
+                    aktiveDateiId = au.activeFileId.orEmpty(),
+                    aktiveAnnotationId = an.activeAnnotationId
+                )
+            }.collect { _kartenQuelle.value = it }
+        }
+
         // Live-Scan Flows → LocalState (separate Flows, nicht in ClassificationManager.State)
         scope.launch {
             classificationManager.isBackgroundScanning.collect { scanning ->
@@ -757,7 +779,7 @@ class CompareViewModel {
     // ====================================================================
 
     /** Wechselt zur angegebenen Audio-Datei und berechnet Spektrogramm neu. */
-    fun switchAudioFile(fileId: String) {
+    fun switchAudioFile(fileId: String, danach: (() -> Unit)? = null) {
         val fileState = audioManager.switchActiveFile(fileId) ?: return
         playbackManager.stopPlayback()
         scope.launch {
@@ -811,12 +833,33 @@ class CompareViewModel {
                         sidebarStatus = ""
                     )
                 }
+                // z.B. von der Karte: erst nach dem Wechsel auf die Annotation zoomen
+                danach?.invoke()
             } catch (e: Exception) {
                 _localState.update {
                     it.copy(isProcessing = false, statusText = "Fehler: ${e.message}")
                 }
             }
         }
+    }
+
+    /**
+     * Von der Karte: Annotation waehlen und im Sonogramm dorthin zoomen (mit Vor-/Nachlauf aus
+     * den Einstellungen). Gehoert sie zu einer anderen Datei, wird diese zuerst geladen.
+     */
+    fun zeigeAnnotation(annotationId: String) {
+        val ann = annotationManager.state.value.annotations.find { it.id == annotationId } ?: return
+        val zeigen = {
+            val s = SettingsStore.load()
+            selectAnnotation(ann.id)
+            zoomToRange((ann.startTimeSec - s.eventPrerollSec).coerceAtLeast(0f), ann.endTimeSec + s.eventPostrollSec)
+        }
+        val aktiv = audioManager.state.value.activeFileId
+        if (ann.audioFileId.isNotEmpty() && ann.audioFileId != aktiv &&
+            audioManager.state.value.loadedFiles.containsKey(ann.audioFileId)
+        ) {
+            switchAudioFile(ann.audioFileId, zeigen)
+        } else zeigen()
     }
 
     /** Entfernt eine Audio-Datei aus dem Projekt. */
@@ -836,7 +879,12 @@ class CompareViewModel {
      */
     fun importiere(plan: ch.etasystems.amsel.core.importer.ImportPlan) {
         playbackManager.stopPlayback()
-        scope.launch {
+        scope.launch { importiereSuspend(plan) }
+    }
+
+    /** Wie [importiere], kehrt aber erst zurueck, wenn alle Schritte ausgefuehrt sind. @return false bei Fehler */
+    private suspend fun importiereSuspend(plan: ch.etasystems.amsel.core.importer.ImportPlan): Boolean {
+        run {
             var aktuell = ""
             try {
                 for (schritt in plan.schritte) {
@@ -872,6 +920,80 @@ class CompareViewModel {
                 _localState.update {
                     it.copy(isProcessing = false, sidebarStatus = "", statusText = "Import (${plan.modul}): Fehler bei $aktuell: ${e.message}")
                 }
+                return false
+            }
+        }
+        return true
+    }
+
+    // ====================================================================
+    // Stapelverarbeitung: Bausteine, die der Stapel der Reihe nach aufruft
+    // ====================================================================
+
+    /** Stapel: offenes Projekt speichern und schliessen, dann [plan] laden. @return false bei Fehler */
+    suspend fun stapelLaden(plan: ch.etasystems.amsel.core.importer.ImportPlan): Boolean {
+        withContext(Dispatchers.Main) { closeFile() }
+        return importiereSuspend(plan)
+    }
+
+    /** Stapel: Tabelle (z.B. von Sitta) ins offene Projekt einlesen. @return false bei Fehler */
+    suspend fun stapelTabelle(tabelle: File): Boolean {
+        val plan = withContext(Dispatchers.IO) { ch.etasystems.amsel.core.importer.ImportRegister.plane(tabelle) } ?: return false
+        return importiereSuspend(plan)
+    }
+
+    /** Stapel: Name der geladenen Datei, oder null. */
+    fun stapelDateiName(): String? = audioManager.state.value.activeFile?.audioFile?.name
+
+    /** Stapel: [modellDatei] aktivieren (wie in der Nachfrage), ganze Datei scannen, warten. */
+    suspend fun stapelScan(modellDatei: String, auchAeltereScans: Boolean) {
+        val s = SettingsStore.load()
+        if (s.activeModelFilename != modellDatei) SettingsStore.save(s.copy(activeModelFilename = modellDatei))
+        classificationManager.scanUndWarten(auchAeltereScans)
+    }
+
+    /**
+     * Stapel: Projekt neben der Aufnahme speichern; auf Wunsch Raven-Tabelle daneben
+     * (`<Aufnahme>.amsel.selections.txt`, ueberschreibt keine Tabelle von PIROL oder Sitta).
+     * @return geschriebene Tabelle oder null
+     */
+    suspend fun stapelSpeichern(ravenDaneben: Boolean): File? {
+        withContext(Dispatchers.Main) {
+            projectManager.markDirty()
+            saveProjectManual()
+        }
+        if (!ravenDaneben) return null
+        val audio = audioManager.state.value.activeFile?.audioFile ?: return null
+        val ziel = File(audio.absoluteFile.parentFile, audio.nameWithoutExtension + ".amsel.selections.txt")
+        return withContext(Dispatchers.IO) {
+            try {
+                val settings = SettingsStore.load()
+                val audioRefMap = try {
+                    projectManager.state.value.projectFile?.let { ProjectStore.load(it) }
+                        ?.audioFiles?.associateBy { it.id } ?: emptyMap()
+                } catch (_: Exception) { emptyMap() }
+                val infos = audioManager.state.value.loadedFiles.map { (id, f) ->
+                    val meta = audioRefMap[id]?.recordingMeta
+                    ch.etasystems.amsel.core.export.ReportExporter.AudioFileInfo(
+                        fileId = id, fileName = f.audioFile.name, durationSec = f.durationSec,
+                        recordingDate = meta?.date ?: "", recordingTime = meta?.time ?: "",
+                        kanal = f.kanal, kanaele = f.kanaele
+                    )
+                }
+                val config = ch.etasystems.amsel.core.export.ReportExporter.ReportConfig(
+                    audioFiles = infos,
+                    operatorName = settings.operatorName,
+                    deviceName = settings.deviceName,
+                    locationName = settings.locationName,
+                    totalDurationSec = infos.sumOf { it.durationSec.toDouble() }.toFloat(),
+                    annotations = annotationManager.allAnnotations(),
+                    sortOrder = settings.reportSortOrder
+                )
+                ch.etasystems.amsel.core.export.RavenSelectionExporter.export(ziel, config, audioRefMap)
+                ziel
+            } catch (e: Exception) {
+                logger.warn("Stapel: Raven-Tabelle nicht geschrieben: {}", e.message)
+                null
             }
         }
     }
@@ -1592,6 +1714,33 @@ class CompareViewModel {
     fun searchSimilar(speciesQuery: String = "") = classificationManager.searchSimilar(speciesQuery)
     fun fullScanBirdNet() = classificationManager.fullScanBirdNet()
     fun analyseStarten() = classificationManager.analyseStarten()
+
+    /** Vorhandene Erkennungen der aktiven Datei nach Herkunft (fuer die Nachfrage vor dem Scan). */
+    fun vorhandeneScans(): List<ch.etasystems.amsel.core.classifier.ScanHerkunft.Vorhanden> {
+        val aktiv = audioManager.state.value.activeFileId ?: return emptyList()
+        return ch.etasystems.amsel.core.classifier.ScanHerkunft.vorhanden(
+            annotationManager.state.value.annotations, aktiv, aktiv
+        )
+    }
+
+    /**
+     * Scan nach der Nachfrage: [modellDatei] wird das aktive Modell (wie im Modell-Dialog),
+     * dann laeuft der volle Scan. Ersetzt werden nur offene Erkennungen desselben Modells.
+     */
+    fun scanMitModell(modellDatei: String, auchAeltereScans: Boolean) {
+        val s = SettingsStore.load()
+        if (s.activeModelFilename != modellDatei) {
+            SettingsStore.save(s.copy(activeModelFilename = modellDatei))
+            // models.json fuehrt die Auswahl ebenfalls (Modell-Dialog liest sie dort)
+            try {
+                val registry = ch.etasystems.amsel.data.ModelRegistry()
+                registry.save(registry.load().copy(activeModel = modellDatei))
+            } catch (e: Exception) {
+                logger.warn("Modellauswahl nicht in models.json gespeichert: {}", e.message)
+            }
+        }
+        classificationManager.fullScanBirdNet(auchAeltereScans)
+    }
     fun scanBirdNetRegion(annotationId: String) = classificationManager.scanBirdNetRegion(annotationId)
     fun detectEvents() = classificationManager.detectEvents()
     fun adoptCandidate(annotationId: String, candidate: ch.etasystems.amsel.core.annotation.SpeciesCandidate) =

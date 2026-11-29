@@ -381,6 +381,33 @@ class ClassificationManager(
     fun fullScanBirdNet() = scanStarten(regionAnnotationId = null)
 
     /**
+     * Voller Scan nach der Nachfrage (Modell ist dann schon in den Einstellungen gewaehlt).
+     * @param auchAeltereScans aeltere AMSEL-Scans ohne Modellangabe mit ersetzen
+     */
+    fun fullScanBirdNet(auchAeltereScans: Boolean) {
+        ersetzeAeltereScans = auchAeltereScans
+        scanStarten(regionAnnotationId = null)
+    }
+
+    /**
+     * Fuer den Stapel: ganzen Scan der aktiven Datei starten und warten, bis er fertig ist
+     * (auch die Hintergrund-Abschnitte und die Messwerte). Eine aktive Annotation wuerde den
+     * Scan auf ihren Bereich beschraenken, darum wird die Auswahl vorher aufgehoben.
+     */
+    suspend fun scanUndWarten(auchAeltereScans: Boolean) {
+        annotationManager.aktiveAufheben()
+        // Der Zustand der Oberflaeche zieht verzoegert nach; der Scan liest die aktive Annotation dort
+        withTimeoutOrNull(2_000) { while (audioData.activeAnnotation() != null) delay(20) }
+        ersetzeAeltereScans = auchAeltereScans
+        withContext(Dispatchers.IO) { scanBirdNetInternal(regionAnnotationId = null) }
+        backgroundScanJob?.join()
+    }
+
+    /** Gilt fuer den naechsten Scan: aeltere Scans ohne Modellangabe ersetzen (siehe [ScanHerkunft]). */
+    @Volatile
+    private var ersetzeAeltereScans = true
+
+    /**
      * Startet den Scan, ohne den Aufrufer (Oberflaeche: F5, Kontextmenue) zu blockieren.
      * Ohne ONNX-Modell prueft [scanBirdNetInternal] Python; das gehoert in den Hintergrund.
      */
@@ -479,6 +506,20 @@ class ClassificationManager(
         val sm = audioData.sliceManager()
         logger.debug("[FullScan] Start: file={}, slices={}, duration={}s", audioFile?.name, sm?.sliceCount, totalDurationSec)
 
+        // Ersetzt werden nur offene Erkennungen desselben Modells in dieser Datei (ScanHerkunft)
+        val dateiId = audioData.activeAudioFileId()
+        val scanArt = if (onnxClassifier.isAvailable()) onnxClassifier.adapter.art
+            else ch.etasystems.amsel.core.classifier.ModellAdapterTabelle.ART_BIRDNET_PYTHON
+        val auchAeltere = ersetzeAeltereScans
+        ersetzeAeltereScans = true
+        val ersetzbar = { a: Annotation ->
+            ch.etasystems.amsel.core.classifier.ScanHerkunft.ersetzbar(a, dateiId, dateiId, scanArt, auchAeltere)
+        }
+        fun ohneDoppelte(neu: List<Annotation>): List<Annotation> =
+            ch.etasystems.amsel.core.classifier.ScanHerkunft.ohneDoppelte(
+                neu, annotationManager.state.value.annotations.filterNot(ersetzbar), dateiId, dateiId, scanArt
+            )
+
         backgroundScanJob = scope.launch {
             val scanStartNano = System.nanoTime()
             PerformanceLog.eintrag(
@@ -530,22 +571,23 @@ class ClassificationManager(
                     // Phase 1: Sofort Ergebnisse anzeigen + UI freigeben
                     if (priorityResults.isNotEmpty()) {
                         val t0 = System.nanoTime()
-                        val tempAnnotations = createAnnotationsFromResultsQuick(priorityResults, allResults)
+                        val tempAnnotations = ohneDoppelte(createAnnotationsFromResultsQuick(priorityResults, allResults))
                         val anlegenMs = PerformanceLog.msSeit(t0)
                         annotationManager.mergeAnnotations(
-                            keep = { ann -> !ann.isBirdNetDetection },
+                            keep = { ann -> !ersetzbar(ann) },
                             newAnnotations = tempAnnotations,
                             activeId = tempAnnotations.firstOrNull()?.id,
                             spectrogramData = audioData.messwertDaten()
                         )
                         val uebernehmenMs = PerformanceLog.msSeit(t0) - anlegenMs
-                        // Zoom auf erste Detektion
-                        val first = tempAnnotations.first()
-                        val margin = (first.endTimeSec - first.startTimeSec) * 0.5f
-                        onZoomToRange(
-                            (first.startTimeSec - margin).coerceAtLeast(0f),
-                            (first.endTimeSec + margin).coerceAtMost(totalDurationSec)
-                        )
+                        // Zoom auf erste Detektion (Liste kann nach Artenset und Doppelten leer sein)
+                        tempAnnotations.firstOrNull()?.let { first ->
+                            val margin = (first.endTimeSec - first.startTimeSec) * 0.5f
+                            onZoomToRange(
+                                (first.startTimeSec - margin).coerceAtLeast(0f),
+                                (first.endTimeSec + margin).coerceAtMost(totalDurationSec)
+                            )
+                        }
                         PerformanceLog.eintrag(
                             "  sichtbarer Slice: ${tempAnnotations.size} Annotationen anlegen ${PerformanceLog.f1(anlegenMs)} ms, " +
                                 "uebernehmen mit Messwerten ${PerformanceLog.f1(uebernehmenMs)} ms, " +
@@ -587,8 +629,8 @@ class ClassificationManager(
                                 filteredSoFar, candidateMap
                             )
                             annotationManager.mergeAnnotations(
-                                keep = { ann -> !ann.isBirdNetDetection },
-                                newAnnotations = progressiveAnnotations,
+                                keep = { ann -> !ersetzbar(ann) },
+                                newAnnotations = ohneDoppelte(progressiveAnnotations),
                                 activeId = null,  // Aktive Annotation nicht aendern
                                 spectrogramData = audioData.messwertDaten()
                             )
@@ -645,7 +687,8 @@ class ClassificationManager(
                 val sliceCandidatesMap = buildCandidateMap(allResults)
 
                 // Ergebnisse zu Annotationen konvertieren (nur gefilterte Arten)
-                val (newAnnotations, speciesColorMap, speciesCounts) = createAnnotationsFromResults(filteredResults, sliceCandidatesMap)
+                val (alleNeuen, speciesColorMap, speciesCounts) = createAnnotationsFromResults(filteredResults, sliceCandidatesMap)
+                val newAnnotations = ohneDoppelte(alleNeuen)
 
                 onAuditEntry(
                     "BirdNET Scan",
@@ -660,7 +703,7 @@ class ClassificationManager(
                 // Finale Annotations mergen (ueberschreibt progressive Zwischenstaende)
                 annotationManager.mergeAnnotations(
                     keep = { ann ->
-                        !ann.isBirdNetDetection || (scanStart != null && scanEnd != null &&
+                        !ersetzbar(ann) || (scanStart != null && scanEnd != null &&
                             (ann.endTimeSec < scanStart || ann.startTimeSec > scanEnd))
                     },
                     newAnnotations = newAnnotations,

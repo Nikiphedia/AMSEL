@@ -83,6 +83,53 @@ fun CompareScreen(
     var importAusProjektOrdner by remember { mutableStateOf(false) }
     // Pfad, den der Dateidialog geliefert hat und den AMSEL nicht laden kann (fuer die Meldung)
     var importEingabe by remember { mutableStateOf("") }
+    // Nachfrage vor dem Scan: vorhandene Erkennungen und Modellwahl
+    var scanNachfrage by remember { mutableStateOf(false) }
+    if (scanNachfrage) {
+        if (uiState.audioFile == null) {
+            LaunchedEffect(Unit) { scanNachfrage = false }
+        } else {
+            val modelle = remember {
+                val registry = ch.etasystems.amsel.data.ModelRegistry()
+                registry.load().models.filter { registry.isModelAvailable(it.filename) }
+            }
+            if (modelle.isEmpty()) {
+                // Kein Modell: wie bisher (lokale Event-Erkennung oder Meldung)
+                LaunchedEffect(Unit) {
+                    scanNachfrage = false
+                    viewModel.analyseStarten()
+                }
+            } else {
+                ScanNachfrageDialog(
+                    dateiName = uiState.audioFile?.name.orEmpty(),
+                    vorhanden = remember { viewModel.vorhandeneScans() },
+                    modelle = modelle,
+                    aktivesModell = ch.etasystems.amsel.data.SettingsStore.load().activeModelFilename,
+                    onScannen = { datei, aeltere ->
+                        scanNachfrage = false
+                        viewModel.scanMitModell(datei, aeltere)
+                    },
+                    onAbbrechen = { scanNachfrage = false }
+                )
+            }
+        }
+    }
+    // Stapelverarbeitung in eigenem Fenster
+    var stapelOffen by remember { mutableStateOf(false) }
+    if (stapelOffen) {
+        ch.etasystems.amsel.ui.stapel.StapelFenster(viewModel = viewModel, onSchliessen = { stapelOffen = false })
+    }
+    // Karte in eigenem Fenster
+    var karteOffen by remember { mutableStateOf(false) }
+    if (karteOffen) {
+        val kartenQuelle by viewModel.kartenQuelle.collectAsState()
+        ch.etasystems.amsel.ui.karte.KartenFenster(
+            quelle = kartenQuelle,
+            onZeigeAnnotation = viewModel::zeigeAnnotation,
+            onAbspielen = viewModel::togglePlayPause,
+            onSchliessen = { karteOffen = false }
+        )
+    }
     // Windows-Dateidialog laeuft im Hintergrund; solange er offen ist, oeffnet ein weiterer Klick keinen zweiten
     val dialogScope = rememberCoroutineScope()
     var dateidialogOffen by remember { mutableStateOf(false) }
@@ -511,7 +558,7 @@ fun CompareScreen(
             }
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                handleGlobalShortcut(event, viewModel, uiState)
+                handleGlobalShortcut(event, viewModel, uiState, onScan = { scanNachfrage = true })
             }
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -584,7 +631,7 @@ fun CompareScreen(
             onToggleLoop = { viewModel.toggleLoop() },
             // BirdNET-Scan wenn verfuegbar, sonst lokale Event-Erkennung (Entscheid im Manager,
             // die Pruefung blockiert sonst das Fenster)
-            onDetectEvents = { viewModel.analyseStarten() },
+            onDetectEvents = { scanNachfrage = true },
             onNormalize = { viewModel.toggleNormalization() },
             onImportCompare = { showCompareDialog = true },
             hasCompareFile = uiState.compareFile != null,
@@ -644,6 +691,10 @@ fun CompareScreen(
             hasProject = uiState.projectFile != null,
             projectDirty = uiState.projectDirty,
             onExportReport = viewModel::exportReport,
+            onKarte = { karteOffen = !karteOffen },
+            karteOffen = karteOffen,
+            onStapel = { stapelOffen = true },
+            stapelOffen = stapelOffen,
             // AP-89: Raven-Import
             onImportRaven = {
                 waehleDateien(
@@ -1472,7 +1523,8 @@ fun CompareScreen(
 private fun handleGlobalShortcut(
     event: KeyEvent,
     viewModel: CompareViewModel,
-    uiState: CompareUiState
+    uiState: CompareUiState,
+    onScan: () -> Unit
 ): Boolean {
     val ctrl = event.isCtrlPressed
     return when {
@@ -1521,7 +1573,8 @@ private fun handleGlobalShortcut(
         }
 
         // === Analyse ===
-        event.key == Key.F5 -> { viewModel.fullScanBirdNet(); true }
+        // Scan fragt zuerst nach (vorhandene Erkennungen, Modell)
+        event.key == Key.F5 -> { onScan(); true }
         event.key == Key.F2 -> {
             val annId = uiState.activeAnnotationId
             if (annId != null) { viewModel.startEditingLabel(annId); true } else false

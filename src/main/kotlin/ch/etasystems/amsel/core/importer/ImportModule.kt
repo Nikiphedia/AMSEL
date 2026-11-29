@@ -50,7 +50,7 @@ interface ImportModul {
     fun plane(pfad: File): ImportPlan?
 }
 
-private val AUDIO_ENDUNGEN = setOf("wav", "mp3", "flac", "ogg", "m4a", "aac")
+internal val AUDIO_ENDUNGEN = setOf("wav", "mp3", "flac", "ogg", "m4a", "aac")
 private val BILD_ENDUNGEN = setOf("png", "jpg", "jpeg")
 
 private fun File.endung(): String = extension.lowercase()
