@@ -203,7 +203,8 @@ class OnnxBirdNetV3(
             val chunkRanges = splitIntoChunkRanges(resampled.size, chunkSamples, hopSamples)
 
             // 2b. Stille-Detektion: Chunks unter Schwelle ueberspringen (nur wenn in den Einstellungen aktiviert)
-            val skipSilence = SettingsStore.load().birdnetSkipSilence
+            val einstellungen = SettingsStore.load()
+            val skipSilence = einstellungen.birdnetSkipSilence
             var skippedChunks = 0
             val activeRanges = chunkRanges.mapIndexedNotNull { index, range ->
                 if (skipSilence && SilenceDetector.isSilent(resampled, range.first, range.last - range.first + 1)) {
@@ -232,7 +233,15 @@ class OnnxBirdNetV3(
             // auf der CPU einzeln wie bisher (Stapel brachte dort nichts, siehe Messung B3)
             val stapel = if (aufGpu && predictionOutput != null) GPU_STAPEL else 1
             // Rechnet die DFT auf der GPU, reichen 4 Laeufe (gemessen gleich schnell wie 11): weniger CPU-Last
-            val dispatcher = if (aufGpu && dftAufGpu) AmselDispatchers.InferenceGpu else AmselDispatchers.Inference
+            // Im Hintergrund (Einstellung): halbe Threads, tiefe Prioritaet; gilt ab dem naechsten Abschnitt
+            val dispatcher = when {
+                aufGpu && dftAufGpu -> AmselDispatchers.InferenceGpu
+                aufGpu -> AmselDispatchers.Inference  // GPU ohne Umbau: "im Hintergrund" gilt nur fuer die CPU
+                // Systemeigenschaft amsel.hintergrund nur fuer Messlaeufe (Benchmark --hintergrund)
+                System.getProperty("amsel.hintergrund")?.toBoolean() ?: einstellungen.scanImHintergrund ->
+                    AmselDispatchers.InferenceHintergrund
+                else -> AmselDispatchers.Inference
+            }
             val inferenzStart = System.nanoTime()
             val allResults = coroutineScope {
                 activeRanges.chunked(stapel).map { gruppe ->
@@ -501,45 +510,62 @@ class OnnxBirdNetV3(
      */
     private fun gpuSession(env: OrtEnvironment, wunsch: InferenzWunsch): OrtSession? {
         val opts = sessionOptionen()
-        val session = GpuInferenz.cudaAnmelden(opts, wunsch).use { anmeldung ->
+        GpuInferenz.cudaAnmelden(opts, wunsch).use { anmeldung ->
             anmeldung.grund?.let {
                 GpuInferenz.setzeZustand("CPU ($it)")
                 logger.warn("GPU nicht nutzbar, rechne auf der CPU: {}", it)
                 return null
             }
-            try {
-                // Fassung mit der DFT als Matrix (laeuft dann ganz auf der GPU); ohne passendes Muster das Original
-                val gpuDatei = OnnxDftUmbau.gpuFassung(modelFile)
-                try {
-                    env.createSession((gpuDatei ?: modelFile).absolutePath, opts).also { dftAufGpu = gpuDatei != null }
-                } catch (e: Exception) {
-                    if (gpuDatei == null) throw e
-                    logger.warn("GPU-Fassung nicht ladbar, nehme das Original: {}", e.message)
-                    dftAufGpu = false
-                    env.createSession(modelFile.absolutePath, opts)
+            // Fassung mit der DFT als Matrix (laeuft dann ganz auf der GPU); ohne passendes Muster das Original
+            val gpuDatei = try { OnnxDftUmbau.gpuFassung(modelFile) } catch (e: Exception) { null }
+            if (gpuDatei != null) {
+                val umgebaut = try { env.createSession(gpuDatei.absolutePath, opts) } catch (e: Exception) {
+                    logger.warn("GPU-Fassung nicht ladbar, nehme das Original: {}", e.message); null
                 }
-            } catch (e: Exception) {
+                if (umgebaut != null) {
+                    val fehler = probe(env, umgebaut)
+                    if (fehler == null) { dftAufGpu = true; return gpuBereit(umgebaut) }
+                    umgebaut.close()
+                    logger.warn("GPU-Fassung rechnet nicht ({}), versuche das Original auf der GPU", fehler.message)
+                }
+            }
+            // Original auf der GPU (DFT dann auf der CPU)
+            dftAufGpu = false
+            val original = try { env.createSession(modelFile.absolutePath, opts) } catch (e: Exception) {
                 GpuInferenz.setzeZustand("CPU (Modell laesst sich mit CUDA nicht laden: ${e.message})")
                 logger.warn("Modell mit CUDA nicht ladbar, rechne auf der CPU", e)
                 return null
             }
-        }
-        return try {
-            // Probe gleich in der Stapelgroesse des Scans: waermt cuDNN fuer genau diese Form vor
-            val fenster = (adapter.sampleRate * adapter.fensterSek).toInt()
-            val start = System.nanoTime()
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(GPU_STAPEL * fenster)), longArrayOf(GPU_STAPEL.toLong(), fenster.toLong())).use { t ->
-                session.run(mapOf(session.inputNames.first() to t)).close()
+            val fehler = probe(env, original)
+            if (fehler != null) {
+                original.close()
+                GpuInferenz.setzeZustand("CPU (GPU-Proberechnung fehlgeschlagen: ${fehler.message})")
+                logger.warn("GPU-Proberechnung fehlgeschlagen, rechne auf der CPU", fehler)
+                return null
             }
-            GpuInferenz.setzeZustand(if (dftAufGpu) "GPU (CUDA, Spektrogramm im Modell ebenfalls auf der GPU)" else "GPU (CUDA)")
-            logger.info("{} rechnet auf der GPU (CUDA), Proberechnung {} ms", adapter.name, (System.nanoTime() - start) / 1_000_000)
-            session
-        } catch (e: Exception) {
-            session.close()
-            GpuInferenz.setzeZustand("CPU (GPU-Proberechnung fehlgeschlagen: ${e.message})")
-            logger.warn("GPU-Proberechnung fehlgeschlagen, rechne auf der CPU", e)
-            null
+            // Das Original rechnet auf der GPU, die umgebaute Fassung nicht: sie ist fehlerhaft, nicht wieder nehmen
+            if (gpuDatei != null) OnnxDftUmbau.verwerfen(modelFile)
+            return gpuBereit(original)
         }
+    }
+
+    /**
+     * Probe gleich in der Stapelgroesse des Scans (waermt cuDNN fuer genau diese Form vor).
+     * @return null wenn sie rechnet, sonst der Fehler (z.B. fehlendes cuDNN, das erst beim ersten run() auffaellt)
+     */
+    private fun probe(env: OrtEnvironment, session: OrtSession): Exception? = try {
+        val fenster = (adapter.sampleRate * adapter.fensterSek).toInt()
+        val start = System.nanoTime()
+        OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(GPU_STAPEL * fenster)), longArrayOf(GPU_STAPEL.toLong(), fenster.toLong())).use { t ->
+            session.run(mapOf(session.inputNames.first() to t)).close()
+        }
+        logger.info("{} rechnet auf der GPU (CUDA), Proberechnung {} ms", adapter.name, (System.nanoTime() - start) / 1_000_000)
+        null
+    } catch (e: Exception) { e }
+
+    private fun gpuBereit(session: OrtSession): OrtSession {
+        GpuInferenz.setzeZustand(if (dftAufGpu) "GPU (CUDA, Spektrogramm im Modell ebenfalls auf der GPU)" else "GPU (CUDA)")
+        return session
     }
 
     /** Labels im Format der Modellart laden. Fehler bleiben nicht still: ohne Labels ist das Modell unbrauchbar. */

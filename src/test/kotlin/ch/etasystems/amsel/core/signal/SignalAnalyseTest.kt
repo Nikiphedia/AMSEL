@@ -106,4 +106,56 @@ class SignalAnalyseTest {
         val h = SignalAnalyse.huellkurve(x, 48_000, 5.0)
         assertTrue(abs(h[h.size / 2] - 0.6 / sqrt(2.0)) < 0.01)
     }
+
+    @Test
+    fun `Spektrum - Nyquist-Bin ohne Faktor 2, ungerade FFT abgelehnt`() {
+        val rate = 48_000
+        // cos(pi n): Sinus mit Amplitude 1 genau bei Nyquist, soll wie jeder Sinus 0 dB ergeben (Flat-Top)
+        val x = FloatArray(rate) { if (it % 2 == 0) 1f else -1f }
+        val s = SignalAnalyse.welch(x, rate, 4096, SpektrumFenster.FLAT_TOP)
+        assertTrue(abs(s.pegelDb.last()) < 0.2, "Nyquist ${s.pegelDb.last()} dB")
+        kotlin.test.assertFailsWith<IllegalArgumentException> { SignalAnalyse.welch(x, rate, 4095, SpektrumFenster.HANN) }
+    }
+
+    @Test
+    fun `Bandpass - Grenze nah an Nyquist filtert trotzdem, verkehrtes Band laesst unveraendert`() {
+        val rate = 48_000
+        // bis 20 kHz (> 0.786 Nyquist): frueher entfiel der Tiefpass ganz
+        val hoch = sinus(23_000.0, rate, 0.5)
+        val y = SignalAnalyse.bandpass(hoch, rate, 0.0, 20_000.0)
+        assertTrue(rmsDb(y) - rmsDb(hoch) < -6.0, "23 kHz nur ${rmsDb(y) - rmsDb(hoch)} dB gedaempft")
+        // Die Grenze selbst liegt auch so nah an Nyquist bei -3 dB
+        val grenze = sinus(20_000.0, rate, 0.5)
+        val d = rmsDb(SignalAnalyse.bandpass(grenze, rate, 0.0, 20_000.0)) - rmsDb(grenze)
+        assertTrue(abs(d + 3.0) < 0.3, "20 kHz: $d dB")
+        val mitte = sinus(5_000.0, rate, 0.5)
+        val unveraendert = SignalAnalyse.bandpass(mitte, rate, 8_000.0, 4_000.0)
+        assertTrue(mitte.contentEquals(unveraendert))
+    }
+
+    @Test
+    fun `Bandpass - kein Einschwingen am Rand bei Gleichanteil`() {
+        val rate = 48_000
+        // Gleichanteil 0.5 plus leiser 3-kHz-Ton: der Hochpass soll am Anfang keinen Sprung erzeugen
+        val x = FloatArray(rate / 2) { (0.5 + 0.05 * sin(2 * PI * 3_000.0 * it / rate)).toFloat() }
+        val y = SignalAnalyse.bandpass(x, rate, 1_000.0, 8_000.0)
+        val rand = y.copyOfRange(0, 200).maxOf { abs(it) }
+        val mitte = y.copyOfRange(y.size / 2, y.size / 2 + 2_000).maxOf { abs(it) }
+        assertTrue(rand < 1.5f * mitte, "Rand $rand, Mitte $mitte")
+    }
+
+    @Test
+    fun `Kennwerte - Band und Quartile eines Rauschbands`() {
+        val rate = 48_000
+        val rnd = java.util.Random(5)
+        val weiss = FloatArray(rate * 2) { rnd.nextGaussian().toFloat() * 0.1f }
+        val band = SignalAnalyse.bandpass(weiss, rate, 4_000.0, 8_000.0)
+        val k = assertNotNull(SignalAnalyse.kennwerte(SignalAnalyse.welch(band, rate, 2048, SpektrumFenster.HANN)))
+        assertTrue(k.spitzeHz in 4_000.0..8_000.0, "Spitze ${k.spitzeHz}")
+        // Energie liegt im Band: mittleres Quartil darin, unteres und oberes nahe den Grenzen
+        assertTrue(k.quartileHz.second in 5_000.0..7_000.0, "Median ${k.quartileHz}")
+        assertTrue(k.quartileHz.first > 3_500.0 && k.quartileHz.third < 8_500.0, "Quartile ${k.quartileHz}")
+        // Bereich ohne Daten: keine Kennwerte
+        assertEquals(null, SignalAnalyse.kennwerte(SignalAnalyse.welch(band, rate, 2048, SpektrumFenster.HANN), 30_000.0, 40_000.0))
+    }
 }

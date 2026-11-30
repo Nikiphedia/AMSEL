@@ -44,8 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.imageio.ImageIO
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
+import ch.etasystems.amsel.ui.compare.Dateidialog
 
 private val logger = org.slf4j.LoggerFactory.getLogger("ReferenceEditorScreen")
 
@@ -71,6 +70,13 @@ fun ReferenceEditorScreen(
 ) {
     val refStore = remember { ReferenceStore() }
     val scope = rememberCoroutineScope()
+    // Ein Windows-Dateidialog zur Zeit (er laeuft als eigener Prozess, die Oberflaeche bleibt bedienbar)
+    var dateidialogOffen by remember { mutableStateOf(false) }
+    fun mitDateidialog(block: suspend () -> Unit) {
+        if (dateidialogOffen) return
+        dateidialogOffen = true
+        scope.launch { try { block() } finally { dateidialogOffen = false } }
+    }
 
     // Audio-Player fuer Wiedergabe in der Batch-Queue und Ausschnitt
     val audioPlayer = remember { AudioPlayer() }
@@ -310,15 +316,19 @@ fun ReferenceEditorScreen(
                     // Batch-Import
                     Button(
                         onClick = {
-                            val chooser = JFileChooser().apply {
-                                isMultiSelectionEnabled = true
-                                fileFilter = FileNameExtensionFilter("Audio (WAV, MP3, FLAC, M4A)", "wav", "mp3", "flac", "ogg", "m4a", "m4p")
-                            }
-                            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                                batchFiles = chooser.selectedFiles.toList()
-                                currentIndex = 0
-                                processedIds = emptySet()
-                                if (batchFiles.isNotEmpty()) loadFile(batchFiles[0])
+                            // Windows-Dialog mit Adresszeile, Mehrfachauswahl
+                            mitDateidialog {
+                                val gewaehlt = Dateidialog.oeffnen(
+                                    titel = "Audiodateien fuer Referenzen",
+                                    filter = listOf(Dateidialog.Filter("Audio (WAV, MP3, FLAC, M4A)", listOf("wav", "mp3", "flac", "ogg", "m4a", "m4p"))),
+                                    mehrere = true
+                                )
+                                if (gewaehlt.isNotEmpty()) {
+                                    batchFiles = gewaehlt
+                                    currentIndex = 0
+                                    processedIds = emptySet()
+                                    loadFile(batchFiles[0])
+                                }
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp)
@@ -686,34 +696,32 @@ fun ReferenceEditorScreen(
                         OutlinedButton(
                             onClick = {
                                 val seg = audioSegment ?: return@OutlinedButton
-                                // Format-Chooser
-                                val wavFilter = FileNameExtensionFilter("Audio WAV (*.wav)", "wav")
-                                val flacFilter = FileNameExtensionFilter("Audio FLAC (*.flac)", "flac")
-                                val m4aFilter = FileNameExtensionFilter("Audio M4A/AAC (*.m4a)", "m4a")
-                                val filterToFormat = mutableMapOf(wavFilter to AudioExportFormat.WAV)
-                                if (AudioExporter.ffmpegAvailable) {
-                                    filterToFormat[flacFilter] = AudioExportFormat.FLAC
-                                    filterToFormat[m4aFilter] = AudioExportFormat.M4A
-                                }
-                                val chooser = JFileChooser().apply {
-                                    dialogTitle = "Audio-Ausschnitt exportieren"
-                                    addChoosableFileFilter(wavFilter)
-                                    if (AudioExporter.ffmpegAvailable) {
-                                        addChoosableFileFilter(flacFilter)
-                                        addChoosableFileFilter(m4aFilter)
+                                // Windows-Speicherdialog; FLAC und M4A nur mit ffmpeg
+                                val formate = listOf(AudioExportFormat.WAV) +
+                                    if (AudioExporter.ffmpegAvailable) listOf(AudioExportFormat.FLAC, AudioExportFormat.M4A) else emptyList()
+                                val filter = formate.map { f ->
+                                    when (f) {
+                                        AudioExportFormat.FLAC -> Dateidialog.Filter("Audio FLAC (*.flac)", listOf("flac"))
+                                        AudioExportFormat.M4A -> Dateidialog.Filter("Audio M4A/AAC (*.m4a)", listOf("m4a"))
+                                        else -> Dateidialog.Filter("Audio WAV (*.wav)", listOf("wav"))
                                     }
-                                    fileFilter = wavFilter
-                                    isAcceptAllFileFilterUsed = false
                                 }
-                                if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                                    val format = filterToFormat[chooser.fileFilter] ?: AudioExportFormat.WAV
-                                    var file = chooser.selectedFile
+                                val quelle = batchFiles.getOrNull(currentIndex)
+                                val vorschlag = File(quelle?.absoluteFile?.parentFile, (quelle?.nameWithoutExtension ?: "ausschnitt") + "_ausschnitt.wav")
+                                mitDateidialog {
+                                    val ziel = Dateidialog.speichern("Audio-Ausschnitt exportieren", vorschlag, filter) ?: return@mitDateidialog
+                                    val format = formate.getOrElse(ziel.filterIndex) { AudioExportFormat.WAV }
                                     val ext = when (format) {
                                         AudioExportFormat.FLAC -> "flac"
                                         AudioExportFormat.M4A -> "m4a"
                                         else -> "wav"
                                     }
-                                    if (!file.name.endsWith(".$ext")) file = File(file.absolutePath + ".$ext")
+                                    // Andere Audio-Endung ersetzen statt anhaengen
+                                    var file = ziel.datei
+                                    if (!file.name.endsWith(".$ext", ignoreCase = true)) {
+                                        val basis = if (file.extension.lowercase() in setOf("wav", "flac", "m4a")) file.absolutePath.substringBeforeLast('.') else file.absolutePath
+                                        file = File("$basis.$ext")
+                                    }
 
                                     scope.launch {
                                         isExporting = true
@@ -818,18 +826,22 @@ fun ReferenceEditorScreen(
                             // CSV-Export Button
                             OutlinedButton(
                                 onClick = {
-                                    val chooser = JFileChooser().apply {
-                                        dialogTitle = "Arten-CSV exportieren"
-                                        fileFilter = FileNameExtensionFilter("CSV (*.csv)", "csv")
-                                        val baseName = batchFiles.getOrNull(currentIndex)?.nameWithoutExtension ?: "analyse"
-                                        selectedFile = File(currentDirectory, "${baseName}_arten.csv")
-                                    }
-                                    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                                        var file = chooser.selectedFile
-                                        if (!file.name.endsWith(".csv")) file = File(file.absolutePath + ".csv")
+                                    val baseName = batchFiles.getOrNull(currentIndex)?.nameWithoutExtension ?: "analyse"
+                                    val ordner = batchFiles.getOrNull(currentIndex)?.absoluteFile?.parentFile
+                                    mitDateidialog {
+                                        val ziel = Dateidialog.speichern(
+                                            "Arten-CSV exportieren", File(ordner, "${baseName}_arten.csv"),
+                                            listOf(Dateidialog.Filter("CSV (*.csv)", listOf("csv")))
+                                        ) ?: return@mitDateidialog
+                                        var file = ziel.datei
+                                        if (!file.name.endsWith(".csv", ignoreCase = true)) file = File(file.absolutePath + ".csv")
                                         val audioName = batchFiles.getOrNull(currentIndex)?.name ?: ""
-                                        SpeciesCsvExporter.export(file, classificationResults, audioName)
-                                        statusText = "Arten-CSV exportiert: ${file.name}"
+                                        try {
+                                            withContext(Dispatchers.IO) { SpeciesCsvExporter.export(file, classificationResults, audioName) }
+                                            statusText = "Arten-CSV exportiert: ${file.name}"
+                                        } catch (e: Exception) {
+                                            statusText = "Export-Fehler: ${e.message}"
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),

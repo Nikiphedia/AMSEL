@@ -8,7 +8,8 @@ import androidx.compose.ui.unit.dp
 import ch.etasystems.amsel.data.AppSettings
 import ch.etasystems.amsel.data.ProjectMetadata
 import java.io.File
-import javax.swing.JFileChooser
+import ch.etasystems.amsel.ui.compare.Dateidialog
+import kotlinx.coroutines.launch
 
 /**
  * Dialog zum Erstellen eines neuen AMSEL-Projekts.
@@ -27,6 +28,8 @@ fun NewProjectDialog(
     var standort by remember { mutableStateOf(settings.locationName) }
     var bearbeiter by remember { mutableStateOf(settings.operatorName) }
     var geraet by remember { mutableStateOf(settings.deviceName) }
+    val scope = rememberCoroutineScope()
+    var dialogOffen by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -49,11 +52,16 @@ fun NewProjectDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        val chooser = JFileChooser(ueberordner)
-                        chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        chooser.dialogTitle = "Projektordner waehlen"
-                        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                            ueberordner = chooser.selectedFile.absolutePath
+                        // Windows-Dialog mit Adresszeile
+                        if (!dialogOffen) {
+                            dialogOffen = true
+                            scope.launch {
+                                try {
+                                    Dateidialog.ordner("Projektordner waehlen", File(ueberordner))?.let { ueberordner = it.absolutePath }
+                                } finally {
+                                    dialogOffen = false
+                                }
+                            }
                         }
                     }) {
                         Text("...")

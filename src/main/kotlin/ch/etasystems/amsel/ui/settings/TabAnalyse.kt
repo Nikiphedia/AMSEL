@@ -1,5 +1,6 @@
 package ch.etasystems.amsel.ui.settings
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Air
@@ -77,6 +78,8 @@ internal fun TabAnalyse(
     gpuZustand: String = "CPU",
     gpuPrueftGerade: Boolean = false,
     onGpuPruefen: () -> Unit = {},
+    scanImHintergrund: Boolean = false,
+    onScanImHintergrundChanged: (Boolean) -> Unit = {},
     mehrkanalAlle: Boolean = false,
     onMehrkanalAlleChanged: (Boolean) -> Unit = {},
     mehrkanalMindestens: Int = 2,
@@ -193,13 +196,29 @@ internal fun TabAnalyse(
             }
         }
         if (gpuInferenz) {
-            OutlinedTextField(
-                value = gpuOrdner,
-                onValueChange = onGpuOrdnerChanged,
-                label = { Text("Ordner mit cudnn64_9.dll (leer = automatisch suchen)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
+            val ordnerScope = rememberCoroutineScope()
+            var ordnerDialogOffen by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = gpuOrdner,
+                    onValueChange = onGpuOrdnerChanged,
+                    label = { Text("Ordner mit cudnn64_9.dll (leer = automatisch suchen)") },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                OutlinedButton(enabled = !ordnerDialogOffen, onClick = {
+                    ordnerDialogOffen = true
+                    ordnerScope.launch {
+                        try {
+                            ch.etasystems.amsel.ui.compare.Dateidialog.ordner(
+                                "Ordner mit cudnn64_9.dll", gpuOrdner.trim().trim('"').takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                            )?.let { onGpuOrdnerChanged(it.absolutePath) }
+                        } finally {
+                            ordnerDialogOffen = false
+                        }
+                    }
+                }) { Text("Waehlen...") }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onGpuPruefen, enabled = !gpuPrueftGerade) {
                     Text(if (gpuPrueftGerade) "Pruefe..." else "GPU pruefen")
@@ -213,6 +232,24 @@ internal fun TabAnalyse(
             ExpandableSection(title = "Anleitung: Grafikkarte einbinden") {
                 Text(
                     GPU_ANLEITUNG,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = scanImHintergrund,
+                onCheckedChange = { onScanImHintergrundChanged(it) }
+            )
+            Column {
+                Text("Scan im Hintergrund", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Artenerkennung auf dem Prozessor mit halb so vielen Threads und tieferer Prioritaet: " +
+                        "der Rechner bleibt fuer anderes bedienbar. Ohne andere Last dauert der Scan bis etwa doppelt so lange (halbe Threads); " +
+                        "rechnet ein anderes Programm mit voller Last, wartet der Scan fast ganz (gemessen 9x langsamer). " +
+                        "Wirkt ab dem naechsten Abschnitt, auch waehrend eines laufenden Scans. Auf der Grafikkarte ohne Wirkung.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

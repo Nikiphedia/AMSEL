@@ -19,8 +19,7 @@ import ch.etasystems.amsel.data.ModelDownloader
 import ch.etasystems.amsel.data.ModelEntry
 import kotlinx.coroutines.launch
 import java.io.File
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
+import ch.etasystems.amsel.ui.compare.Dateidialog
 
 @Composable
 fun ModelManagerDialog(
@@ -132,21 +131,31 @@ fun ModelManagerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val dialogScope = rememberCoroutineScope()
+                    var dialogOffen by remember { mutableStateOf(false) }
                     OutlinedButton(
+                        enabled = !dialogOffen,
                         onClick = {
-                            val chooser = JFileChooser()
-                            chooser.dialogTitle = "ONNX-Modell auswaehlen"
-                            chooser.fileFilter = FileNameExtensionFilter("ONNX-Modelle (*.onnx)", "onnx")
-                            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                                val onnxFile = chooser.selectedFile
-                                // Optional: Labels-Datei
-                                val labelsChooser = JFileChooser()
-                                labelsChooser.dialogTitle = "Labels-CSV (optional)"
-                                labelsChooser.fileFilter = FileNameExtensionFilter("CSV-Dateien (*.csv)", "csv")
-                                val labelsFile = if (labelsChooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                                    labelsChooser.selectedFile
-                                } else null
-                                onAddModel(onnxFile, labelsFile)
+                            // Windows-Dialoge mit Adresszeile: erst das Modell, dann optional die Labels
+                            dialogOffen = true
+                            dialogScope.launch {
+                                try {
+                                    val onnxFile = Dateidialog.oeffnen(
+                                        titel = "ONNX-Modell auswaehlen",
+                                        startOrdner = modelsDir,
+                                        filter = listOf(Dateidialog.Filter("ONNX-Modelle (*.onnx)", listOf("onnx")))
+                                    ).firstOrNull()
+                                    if (onnxFile != null) {
+                                        val labelsFile = Dateidialog.oeffnen(
+                                            titel = "Labels-CSV (optional, Abbrechen = ohne)",
+                                            startOrdner = onnxFile.absoluteFile.parentFile,
+                                            filter = listOf(Dateidialog.Filter("CSV-Dateien (*.csv)", listOf("csv")))
+                                        ).firstOrNull()
+                                        onAddModel(onnxFile, labelsFile)
+                                    }
+                                } finally {
+                                    dialogOffen = false
+                                }
                             }
                         }
                     ) {

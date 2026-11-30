@@ -108,6 +108,7 @@ fun UnifiedSettingsDialog(
     var gpuZustand by remember { mutableStateOf(GpuInferenz.zustand) }
     var gpuPrueftGerade by remember { mutableStateOf(false) }
     var mehrkanalAlle by remember { mutableStateOf(settings.mehrkanalAlle) }
+    var scanImHintergrund by remember { mutableStateOf(settings.scanImHintergrund) }
     var mehrkanalMindestens by remember { mutableIntStateOf(settings.mehrkanalMindestens) }
     var prerollStr by remember { mutableStateOf("%.0f".format(settings.eventPrerollSec)) }
     var postrollStr by remember { mutableStateOf("%.0f".format(settings.eventPostrollSec)) }
@@ -277,6 +278,8 @@ fun UnifiedSettingsDialog(
                             onGpuInferenzChanged = { gpuInferenz = it },
                             gpuOrdner = gpuOrdner,
                             onGpuOrdnerChanged = { gpuOrdner = it },
+                            scanImHintergrund = scanImHintergrund,
+                            onScanImHintergrundChanged = { scanImHintergrund = it },
                             mehrkanalAlle = mehrkanalAlle,
                             onMehrkanalAlleChanged = { mehrkanalAlle = it },
                             mehrkanalMindestens = mehrkanalMindestens,
@@ -438,6 +441,7 @@ fun UnifiedSettingsDialog(
                             gpuBibliothekOrdner = gpuOrdner.trim().trim('"'),
                             mehrkanalAlle = mehrkanalAlle,
                             mehrkanalMindestens = mehrkanalMindestens.coerceIn(1, 8),
+                            scanImHintergrund = scanImHintergrund,
                             eventPrerollSec = preroll.coerceIn(0f, 60f),
                             eventPostrollSec = postroll.coerceIn(0f, 120f),
                             soloPrerollSec = soloPreroll.coerceIn(0f, 60f),

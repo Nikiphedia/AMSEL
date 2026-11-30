@@ -34,6 +34,7 @@ import kotlin.system.exitProcess
  * --kanal=<n> waehlt den Kanal der Langdatei: 0 automatisch, -1 Mittelwert, -2 lautester, 1..n Kanal n.
  * --gain-db verstaerkt die Langdatei vor dem Scan. Noetig fuer leise Feldaufnahmen: ohne Verstaerkung
  * ueberspringt der Stille-Filter des Klassifikators (-50 dBFS) alle Fenster, und es wird nichts gemessen.
+ * --hintergrund / --vordergrund: Scan im Hintergrund (halbe Threads, tiefe Prioritaet) erzwingen bzw. aus.
  * --modell=<datei> rechnet mit dieser ONNX-Datei aus dem Modellordner statt BirdNET V3 (z.B. perch_v2.onnx).
  * --vergleich=<json> vergleicht die Kurzausschnitte Fenster fuer Fenster mit Sittas Werten
  *   (ausschnitte-kern-perch.json), schreibt build/benchmark/vergleich.csv und beendet.
@@ -190,6 +191,9 @@ fun main(args: Array<String>) {
     }
     val modellName = args.firstOrNull { it.startsWith("--modell=") }?.substringAfter("=")
     val vergleich = args.firstOrNull { it.startsWith("--vergleich=") }?.substringAfter("=")?.let { File(it) }
+    // --hintergrund / --vordergrund: Scan im Hintergrund (halbe Threads, tiefe Prioritaet) statt Einstellung
+    if ("--hintergrund" in args) System.setProperty("amsel.hintergrund", "true")
+    if ("--vordergrund" in args) System.setProperty("amsel.hintergrund", "false")
     // --gpu oder --gpu=<Ordner mit cuDNN>: GPU statt Einstellung; --cpu: CPU erzwingen
     val wunsch = args.firstOrNull { it == "--gpu" || it.startsWith("--gpu=") }
         ?.let { InferenzWunsch(true, it.substringAfter("=", "")) }

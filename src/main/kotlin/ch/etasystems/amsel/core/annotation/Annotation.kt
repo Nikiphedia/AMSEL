@@ -48,7 +48,11 @@ data class Annotation(
         zusatz["Begin Date Time"]?.substringAfter('T', "")?.take(8)?.takeIf { it.length == 8 }?.let { add(it) }
         val lat = zusatz["Lat"]
         val lon = zusatz["Lon"]
-        if (lat != null && lon != null) add("$lat / $lon")
+        if (lat != null && lon != null) {
+            // Genauigkeit der Position aus detections.jsonl (PIROL), in Metern
+            val genau = zusatz["GPS Accuracy (m)"]?.toFloatOrNull()?.let { " ±${Math.round(it)} m" }.orEmpty()
+            add("$lat / $lon$genau")
+        }
         zusatz["Windows"]?.toIntOrNull()?.takeIf { it > 1 }?.let { add("$it Fenster") }
         zusatz["Count"]?.toIntOrNull()?.takeIf { it > 1 }?.let { add("Anzahl $it") }
         zusatz["Atlas Code"]?.let { add("Atlascode $it") }

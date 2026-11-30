@@ -239,6 +239,21 @@ fun CompareScreen(
         onDispose { viewModel.dispose() }
     }
 
+    // PIROL-Session mit Rescan-Varianten: erst die Tabelle waehlen lassen
+    var tabellenWahl by remember { mutableStateOf<ch.etasystems.amsel.core.importer.ImportPlan?>(null) }
+    fun importiereMitWahl(plan: ch.etasystems.amsel.core.importer.ImportPlan) {
+        // Ist die Wahl fuer einen anderen Import noch offen, nicht ueberschreiben
+        if (tabellenWahl != null) { viewModel.meldeStatus("Zuerst die Tabelle der offenen PIROL-Session waehlen"); return }
+        if (plan.varianten.size > 1) tabellenWahl = plan else viewModel.importiere(plan)
+    }
+    tabellenWahl?.let { plan ->
+        TabellenWahlDialog(
+            plan = plan,
+            onImport = { gewaehlt -> tabellenWahl = null; viewModel.importiere(gewaehlt) },
+            onAbbrechen = { tabellenWahl = null }
+        )
+    }
+
     // Drag & Drop via AWT DropTarget (ausgelagert nach DragDropHandler.kt)
     DragDropHandler(
         awtWindow = awtWindow,
@@ -251,7 +266,7 @@ fun CompareScreen(
         onImportImage = viewModel::importSonogramImage,
         // Ordner, PIROL-Session (Ordner oder ZIP), Tabelle, Projekt, GPX
         onImportAndere = { datei ->
-            ch.etasystems.amsel.core.importer.ImportRegister.plane(datei)?.let { viewModel.importiere(it) }
+            ch.etasystems.amsel.core.importer.ImportRegister.plane(datei)?.let { importiereMitWahl(it) }
         }
     )
 
@@ -322,7 +337,7 @@ fun CompareScreen(
         // Einzelne Audiodatei: danach wie bisher nach Datum und Uhrzeit fragen
         val einzeln = plan.schritte.singleOrNull() as? ch.etasystems.amsel.core.importer.ImportSchritt.AudioLaden
         if (einzeln != null) pendingMetadataFileName = einzeln.datei.name
-        viewModel.importiere(plan)
+        importiereMitWahl(plan)
     }
 
     /** Gewaehlte Dateien laden; kann AMSEL eine nicht laden, erscheint der Dialog mit der Meldung. */
@@ -344,7 +359,9 @@ fun CompareScreen(
                 modul = "Mehrere Dateien",
                 beschreibung = "${alle.size} Dateien",
                 schritte = alle.flatMap { it.schritte },
-                hinweise = alle.flatMap { it.hinweise }
+                hinweise = alle.flatMap { it.hinweise },
+                // Eine PIROL-Session mit Varianten darunter: ihre Wahl bleibt (mitTabelle ersetzt nur deren Tabelle)
+                varianten = alle.filter { it.varianten.size > 1 }.singleOrNull()?.varianten.orEmpty()
             )
         )
     }
@@ -820,7 +837,11 @@ fun CompareScreen(
                     )
                     // Tab 2 = Lautstaerke → kein separates Panel, Editing direkt in den Canvases
                     3 -> {
-                        val wiedergabe = viewModel.playbackPositionSec.collectAsState()
+                        val roh = viewModel.playbackPositionSec.collectAsState()
+                        // Linie nur, wenn die Aufnahme selbst spielt (nicht ein Memo oder eine Referenz)
+                        val aufnahmeSpielt = (uiState.isPlaying || uiState.isPaused) &&
+                            uiState.playbackMode == PlaybackMode.MAIN && !uiState.playingReferenceId.startsWith(MEMO_PRAEFIX)
+                        val wiedergabe = remember(aufnahmeSpielt) { derivedStateOf { if (aufnahmeSpielt) roh.value else -1e9f } }
                         ch.etasystems.amsel.ui.signal.SignalPanel(
                             bereich = viewModel.signalBereich(uiState),
                             laden = viewModel::signalSamples,
@@ -838,7 +859,14 @@ fun CompareScreen(
                                         var datei = ziel.datei
                                         if (!datei.name.endsWith(".csv", ignoreCase = true)) datei = File(datei.absolutePath + ".csv")
                                         lastExportDir = datei.parentFile
-                                        datei.writeText(inhalt(), Charsets.UTF_8)
+                                        // Datei offen in Excel, Ordner schreibgeschuetzt: Meldung statt Absturz
+                                        try {
+                                            val text = inhalt()
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { datei.writeText(text, Charsets.UTF_8) }
+                                            viewModel.meldeStatus("Exportiert: ${datei.name}")
+                                        } catch (e: Exception) {
+                                            viewModel.meldeStatus("Export fehlgeschlagen: ${e.message}")
+                                        }
                                     }
                                 }
                             },
@@ -929,7 +957,14 @@ fun CompareScreen(
                                     var datei = ziel.datei
                                     if (!datei.name.endsWith(".csv", ignoreCase = true)) datei = File(datei.absolutePath + ".csv")
                                     lastExportDir = datei.parentFile
-                                    ch.etasystems.amsel.core.classifier.ModellVergleich.schreibeCsv(datei, vergleich, audio?.name.orEmpty())
+                                    try {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            ch.etasystems.amsel.core.classifier.ModellVergleich.schreibeCsv(datei, vergleich, audio?.name.orEmpty())
+                                        }
+                                        viewModel.meldeStatus("Exportiert: ${datei.name}")
+                                    } catch (e: Exception) {
+                                        viewModel.meldeStatus("Export fehlgeschlagen: ${e.message}")
+                                    }
                                 }
                             }
                         },
@@ -971,6 +1006,12 @@ fun CompareScreen(
                         isSoloMode = uiState.isSoloMode,
                         viewStartSec = uiState.viewStartSec,
                         viewEndSec = uiState.viewEndSec,
+                        onMemo = viewModel::playMemo,
+                        memoSpielt = { ann ->
+                            uiState.playingReferenceId.startsWith(MEMO_PRAEFIX) &&
+                                (uiState.isPlaying || uiState.isPaused) &&
+                                uiState.playingReferenceId == MEMO_PRAEFIX + viewModel.memoDatei(ann)?.absolutePath
+                        },
                         modifier = if (activePanelIndex == 0 || activePanelIndex == 1)
                             Modifier.weight(1f)
                         else
@@ -1136,7 +1177,7 @@ fun CompareScreen(
                         totalDurationSec = uiState.totalDurationSec,
                         annotations = sonogrammAnnotationen,
                         playbackPositionSec = {
-                            if (uiState.isPlaying || uiState.isPaused) playbackPosition.value else null
+                            if ((uiState.isPlaying || uiState.isPaused) && !uiState.playingReferenceId.startsWith(MEMO_PRAEFIX)) playbackPosition.value else null
                         },
                         paletteVersion = uiState.paletteVersion,
                         onViewRangeChanged = { start, end -> viewModel.updateViewRange(start, end) },
@@ -1235,7 +1276,7 @@ fun CompareScreen(
                                 showCanvasContextMenu = true
                             },
                             playbackPositionSec = {
-                                if (uiState.isPlaying || uiState.isPaused) playbackPosition.value else null
+                                if ((uiState.isPlaying || uiState.isPaused) && !uiState.playingReferenceId.startsWith(MEMO_PRAEFIX)) playbackPosition.value else null
                             },
                             isComputing = uiState.isComputingZoom,
                             paletteVersion = uiState.paletteVersion,

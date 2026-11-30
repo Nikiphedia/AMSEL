@@ -90,7 +90,14 @@ object Dateidialog {
         if (${'$'}env:AMSEL_DLG_ART -eq 'speichern') {
             ${'$'}d = New-Object System.Windows.Forms.SaveFileDialog
             ${'$'}d.OverwritePrompt = ${'$'}true
-            ${'$'}d.AddExtension = ${'$'}false
+            # Endung des gewaehlten Typs anhaengen (wie im eigenen Dialog), damit die Rueckfrage den echten Namen prueft
+            ${'$'}d.AddExtension = ${'$'}true
+            ${'$'}teile = ${'$'}env:AMSEL_DLG_FILTER.Split('|')
+            ${'$'}wahl = [Math]::Max(1, [int]${'$'}env:AMSEL_DLG_FILTERINDEX)
+            if (${'$'}teile.Length -ge (2 * ${'$'}wahl)) {
+                ${'$'}m = ${'$'}teile[2 * ${'$'}wahl - 1].Split(';')[0]
+                if (${'$'}m.StartsWith('*.') -and ${'$'}m.IndexOf('*', 1) -lt 0) { ${'$'}d.DefaultExt = ${'$'}m.Substring(2) }
+            }
             ${'$'}d.FileName = ${'$'}env:AMSEL_DLG_NAME
         } else {
             ${'$'}d = New-Object System.Windows.Forms.OpenFileDialog
@@ -177,8 +184,17 @@ object Dateidialog {
     }
 
     /**
+     * Ordner waehlen: Oeffnen-Dialog mit dem Platzhalter im Feld "Dateiname". Wer eine Datei
+     * waehlt, bekommt deren Ordner. @return Ordner oder null, wenn abgebrochen
+     */
+    suspend fun ordner(titel: String, startOrdner: File? = null): File? =
+        oeffnen(titel, startOrdner, ordnerErlaubt = true).firstOrNull()
+            ?.let { if (it.isDirectory) it else it.absoluteFile.parentFile }
+
+    /**
      * Speichern-Dialog mit Typ-Auswahl und Rueckfrage vor dem Ueberschreiben.
-     * Die Endung haengt AMSEL nicht an; das macht der Aufrufer passend zum gewaehlten Typ.
+     * Ohne Endung haengt der Dialog die des gewaehlten Typs an (die Rueckfrage gilt dann dem
+     * vollstaendigen Namen). Der Aufrufer prueft die Endung trotzdem (Rueckfall auf AWT haengt nichts an).
      * @return Ziel oder null, wenn abgebrochen
      */
     suspend fun speichern(

@@ -13,7 +13,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ch.etasystems.amsel.data.AppSettings
 import java.io.File
-import javax.swing.JFileChooser
+import ch.etasystems.amsel.ui.compare.Dateidialog
+import kotlinx.coroutines.launch
 
 @Composable
 fun SetupDialog(
@@ -118,6 +119,8 @@ private fun DirectoryChooserRow(
     path: String,
     onPathChanged: (String) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    var dialogOffen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -135,12 +138,17 @@ private fun DirectoryChooserRow(
         }
         OutlinedButton(
             onClick = {
-                val chooser = JFileChooser(if (path.isNotBlank()) File(path) else null).apply {
-                    dialogTitle = "$label waehlen"
-                    fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                }
-                if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                    onPathChanged(chooser.selectedFile.absolutePath)
+                // Windows-Dialog mit Adresszeile; ein zweiter Klick waehrend er offen ist, tut nichts
+                if (!dialogOffen) {
+                    dialogOffen = true
+                    scope.launch {
+                        try {
+                            Dateidialog.ordner("$label waehlen", path.takeIf { it.isNotBlank() }?.let { File(it) })
+                                ?.let { onPathChanged(it.absolutePath) }
+                        } finally {
+                            dialogOffen = false
+                        }
+                    }
                 }
             },
             contentPadding = PaddingValues(horizontal = 12.dp)

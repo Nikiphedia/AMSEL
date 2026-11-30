@@ -20,7 +20,7 @@ import kotlin.math.sin
  * Auf der CPU waere die Matrix langsamer als die FFT: nur fuer die GPU verwenden.
  *
  * Umgebaut wird nur das bekannte Muster (sonst bleibt das Original):
- * `X[..., N]` -> Unsqueeze(letzte Achse) -> DFT(axis = vorletzte, onesided = 1, inverse = 0, ein Eingang),
+ * `X[B, F, N]` -> Unsqueeze(letzte Achse) -> DFT(axis = 2, onesided = 1, inverse = 0, ein Eingang),
  * wobei X = Mul(..., Fenster[N]) mit einem Fenster als Initializer der Laenge N.
  * Das Original bleibt unveraendert; die Fassung liegt im Cache und wird bei geaenderter Datei neu erzeugt.
  *
@@ -29,6 +29,12 @@ import kotlin.math.sin
 object OnnxDftUmbau {
 
     private val logger = LoggerFactory.getLogger(OnnxDftUmbau::class.java)
+
+    /** Fassung des Umbaus im Dateinamen: aendert sich der Umbau, entsteht die Datei neu. */
+    private const val UMBAU_VERSION = 1
+
+    /** Groesser wird nicht umgebaut: das Modell liegt dafuer ganz im Speicher. */
+    private const val MAX_BYTES = 1_200_000_000L
 
     /** Standard-Cache fuer umgebaute Modelle. */
     fun standardOrdner(): File = File(System.getProperty("user.home"), "Documents/AMSEL/cache/modelle")
@@ -39,8 +45,12 @@ object OnnxDftUmbau {
      */
     @Synchronized
     fun gpuFassung(modell: File, ordner: File = standardOrdner()): File? {
-        val ziel = File(ordner, "${modell.nameWithoutExtension}_gpu-dft_${modell.length()}_${modell.lastModified()}.onnx")
+        val ziel = zielDatei(modell, ordner)
         if (ziel.isFile && ziel.length() > 0) return ziel
+        if (modell.length() > MAX_BYTES) {
+            logger.info("{}: zu gross fuer den Umbau ({} MB), GPU-Fassung entfaellt", modell.name, modell.length() / 1_000_000)
+            return null
+        }
         return try {
             val bytes = modell.readBytes()
             val umbau = plane(bytes) ?: return null.also { logger.info("{}: kein passender DFT-Knoten, GPU-Fassung entfaellt", modell.name) }
@@ -55,7 +65,21 @@ object OnnxDftUmbau {
         } catch (e: Exception) {
             logger.warn("GPU-Fassung von {} nicht moeglich: {}", modell.name, e.message)
             null
+        } catch (e: OutOfMemoryError) {
+            // Zu wenig Speicher fuer Modell und Umbau: dann das Original, der Scan geht weiter
+            logger.warn("GPU-Fassung von {} nicht moeglich: zu wenig Speicher", modell.name)
+            null
         }
+    }
+
+    private fun zielDatei(modell: File, ordner: File) =
+        File(ordner, "${modell.nameWithoutExtension}_gpu-dft_v${UMBAU_VERSION}_${modell.length()}_${modell.lastModified()}.onnx")
+
+    /** Verwirft die GPU-Fassung von [modell] (sie liess sich laden, rechnete aber nicht). */
+    @Synchronized
+    fun verwerfen(modell: File, ordner: File = standardOrdner()) {
+        val ziel = zielDatei(modell, ordner)
+        if (ziel.isFile && !ziel.delete()) logger.warn("GPU-Fassung nicht loeschbar: {}", ziel)
     }
 
     // ---- Protobuf ----
@@ -86,7 +110,12 @@ object OnnxDftUmbau {
                 0 -> { val v = l.varint(pos); out += Feld(nr, typ, start, pos[0], pos[0], v) }
                 1 -> { pos[0] += 8; out += Feld(nr, typ, start, pos[0], pos[0] - 8, 0) }
                 5 -> { pos[0] += 4; out += Feld(nr, typ, start, pos[0], pos[0] - 4, 0) }
-                2 -> { val n = l.varint(pos).toInt(); val inhalt = pos[0]; pos[0] += n; out += Feld(nr, typ, start, pos[0], inhalt, n.toLong()) }
+                2 -> {
+                    val n = l.varint(pos)
+                    // Kaputte Laenge (negativ oder ueber das Ende): abbrechen statt rueckwaerts zu laufen
+                    if (n < 0 || pos[0] + n > bis) throw IllegalArgumentException("Protobuf-Laenge ausserhalb des Bereichs")
+                    val inhalt = pos[0]; pos[0] += n.toInt(); out += Feld(nr, typ, start, pos[0], inhalt, n)
+                }
                 else -> throw IllegalArgumentException("Protobuf-Typ $typ nicht unterstuetzt")
             }
         }
@@ -157,9 +186,11 @@ object OnnxDftUmbau {
         val mul = knoten.singleOrNull { uns.ein[0] in it.aus && it.op == "Mul" } ?: return null
         val fenster = mul.ein.mapNotNull { inits[it] }.singleOrNull { it.dims.size == 1 } ?: return null
         val n = fenster.dims[0].toInt()
-        // Unsqueeze haengt eine letzte Achse an (Rang r -> r+1), DFT laeuft ueber die vorletzte
+        // Bekannte Form: X hat Rang 3 [B, F, N]; Unsqueeze haengt eine letzte Achse an ([B, F, N, 1]),
+        // DFT laeuft ueber N (Achse 2 bzw. -2). Das Reshape [0, 0, K, 2] im Umbau setzt genau das voraus.
         val neueAchse = achsen.singleOrNull() ?: return null
-        if (!(neueAchse == -1L || neueAchse == achse + 1)) return null
+        if (neueAchse != -1L && neueAchse != 3L) return null
+        if (achse != 2L && achse != -2L) return null
         if (n < 2 || n > 16384) return null
         return Plan(graph, dft.feld, uns.ein[0], dft.aus[0], n)
     }

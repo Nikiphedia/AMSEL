@@ -146,16 +146,37 @@ object SignalAnalyse {
      * vorwaerts und rueckwaerts gerechnet (effektiv 4. Ordnung, Pulse bleiben an ihrem Ort).
      * [vonHz] und [bisHz] sind die -3-dB-Punkte des Ganzen (die Eckfrequenzen der Einzelfilter sind
      * darauf umgerechnet: zweimal gerechnet waeren es sonst -6 dB).
-     * [vonHz] <= 0 = kein Hochpass, [bisHz] >= Nyquist = kein Tiefpass.
+     * [vonHz] <= 0 = kein Hochpass, [bisHz] >= Nyquist = kein Tiefpass. Die Umrechnung geschieht auf
+     * der vorverzerrten Frequenzachse der bilinearen Transformation: so stimmt der -3-dB-Punkt auch
+     * nahe Nyquist. [vonHz] >= [bisHz] ist kein Band: dann bleibt das Signal unveraendert.
      */
     fun bandpass(samples: FloatArray, rate: Int, vonHz: Double, bisHz: Double): FloatArray {
-        var x = DoubleArray(samples.size) { samples[it].toDouble() }
         val nyq = rate / 2.0
-        if (vonHz > 0 && vonHz < nyq * 0.98) x = filtfilt(x, biquad(vonHz * ZWEIFACH_3DB, rate, hoch = true))
-        val tiefEcke = bisHz / ZWEIFACH_3DB
-        if (bisHz > 0 && tiefEcke < nyq * 0.98) x = filtfilt(x, biquad(tiefEcke, rate, hoch = false))
+        val hoch = vonHz > 0 && vonHz < nyq
+        val tief = bisHz > 0 && bisHz < nyq
+        if (!hoch && !tief || (hoch && tief && vonHz >= bisHz) || samples.size < 2) return samples.copyOf()
+        var x = DoubleArray(samples.size) { samples[it].toDouble() }
+        if (hoch) {
+            val ecke = ecke(vonHz, rate, ZWEIFACH_3DB)
+            x = filtfilt(x, biquad(ecke, rate, hoch = true), randSamples(ecke, rate))
+        }
+        if (tief) {
+            val ecke = ecke(bisHz, rate, 1 / ZWEIFACH_3DB)
+            x = filtfilt(x, biquad(ecke, rate, hoch = false), randSamples(ecke, rate))
+        }
         return FloatArray(x.size) { x[it].toFloat() }
     }
+
+    /**
+     * Eckfrequenz des Einzelfilters, damit das zweimal gerechnete Filter bei [ziel] -3 dB hat:
+     * auf der vorverzerrten Achse (tan) um [faktor] verschoben, dann zurueck. Bleibt immer unter Nyquist.
+     */
+    private fun ecke(ziel: Double, rate: Int, faktor: Double): Double =
+        kotlin.math.atan(tan(PI * ziel / rate) * faktor) * rate / PI
+
+    /** Laenge der Spiegelung am Rand: etwa 4 Zeitkonstanten des Filters (mindestens 16 Samples). */
+    private fun randSamples(ecke: Double, rate: Int): Int =
+        kotlin.math.ceil(4.0 * rate / (2 * PI * ecke)).toInt().coerceIn(16, 1_000_000)
 
     /** Butterworth 2. Ordnung zweimal: |H|^4 = 1/2 bei f/fc = (sqrt 2 - 1)^(1/4) = 0.802 */
     private val ZWEIFACH_3DB = Math.pow(sqrt(2.0) - 1, 0.25)
@@ -169,7 +190,18 @@ object SignalAnalyse {
         else { val b0 = k * k * norm; doubleArrayOf(b0, 2 * b0, b0, 2 * (k * k - 1) * norm, (1 - k / q + k * k) * norm) }
     }
 
-    private fun filtfilt(x: DoubleArray, c: DoubleArray): DoubleArray {
+    /**
+     * Vorwaerts und rueckwaerts filtern. Damit der Filter nicht aus der Ruhe einschwingt (Sprung am
+     * Anfang und Ende, der Spitze und Pulsschwelle verfaelscht), wird das Signal an beiden Enden um
+     * [rand] Samples punktgespiegelt verlaengert und das Ergebnis danach wieder beschnitten.
+     */
+    private fun filtfilt(x0: DoubleArray, c: DoubleArray, rand: Int): DoubleArray {
+        val n = x0.size
+        val r = min(rand, n - 1)
+        val x = DoubleArray(n + 2 * r)
+        for (i in 0 until r) x[i] = 2 * x0[0] - x0[r - i]
+        System.arraycopy(x0, 0, x, r, n)
+        for (i in 0 until r) x[r + n + i] = 2 * x0[n - 1] - x0[n - 2 - i]
         fun einmal(ein: DoubleArray): DoubleArray {
             val y = DoubleArray(ein.size)
             var x1 = 0.0; var x2 = 0.0; var y1 = 0.0; var y2 = 0.0
@@ -183,7 +215,7 @@ object SignalAnalyse {
         vor.reverse()
         val zurueck = einmal(vor)
         zurueck.reverse()
-        return zurueck
+        return zurueck.copyOfRange(r, r + n)
     }
 
     /**
@@ -192,6 +224,7 @@ object SignalAnalyse {
      * Frequenzstuetzstellen, keine echte Mehrauflosung). Kalibriert: Sinus mit Amplitude 1 = 0 dB.
      */
     fun welch(samples: FloatArray, rate: Int, fftGroesse: Int, fenster: SpektrumFenster, ueberlappung: Double = 0.5): Spektrum {
+        require(fftGroesse >= 4 && fftGroesse % 2 == 0) { "FFT-Groesse muss gerade sein: $fftGroesse" }
         val n = fftGroesse
         val w = fenster.koeffizienten(min(n, max(2, samples.size)))
         val wl = w.size
@@ -219,9 +252,11 @@ object SignalAnalyse {
             start += schritt
             if (samples.size < wl) break
         }
-        // Amplitude A eines Sinus ergibt |X| = A * kohaerent / 2  ->  Pegel 20 log10(2|X| / kohaerent)
+        // Amplitude A eines Sinus ergibt |X| = A * kohaerent / 2  ->  Pegel 20 log10(2|X| / kohaerent).
+        // Gleichanteil (k = 0) und Nyquist (k = bins-1) haben kein Spiegelbild: dort ohne Faktor 2.
         val db = DoubleArray(bins) { k ->
-            val amp = 2 * sqrt(leistung[k] / anzahl) / kohaerent
+            val einseitig = if (k == 0 || k == bins - 1) 1.0 else 2.0
+            val amp = einseitig * sqrt(leistung[k] / anzahl) / kohaerent
             20 * log10(amp + 1e-12)
         }
         return Spektrum(DoubleArray(bins) { it.toDouble() * rate / n }, db, n, anzahl)

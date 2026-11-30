@@ -39,13 +39,13 @@ class OnnxDftUmbauTest {
     private fun wertInfo(name: String, dims: List<Long>) =
         f(1, s(name)) + f(2, f(1, i(1, 1) + f(2, dims.fold(ByteArray(0)) { a, d -> a + f(1, i(1, d)) })))
 
-    private fun modell(n: Int, frames: Int, inverse: Long = 0): ByteArray {
+    private fun modell(n: Int, frames: Int, inverse: Long = 0, dftAchse: Long = 2): ByteArray {
         val fenster = ByteBuffer.allocate(4 * n).order(ByteOrder.LITTLE_ENDIAN)
         for (k in 0 until n) fenster.putFloat((0.5 - 0.5 * kotlin.math.cos(2 * Math.PI * k / n)).toFloat())
         val achse = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(-1).array()
         val graph = f(1, node("Mul", listOf("x", "fenster"), "m")) +
             f(1, node("Unsqueeze", listOf("m", "achse"), "u")) +
-            f(1, node("DFT", listOf("u"), "y", attrInt("axis", 2), attrInt("onesided", 1), attrInt("inverse", inverse))) +
+            f(1, node("DFT", listOf("u"), "y", attrInt("axis", dftAchse), attrInt("onesided", 1), attrInt("inverse", inverse))) +
             f(2, s("test")) +
             f(5, tensor("fenster", listOf(n.toLong()), 1, fenster.array())) +
             f(5, tensor("achse", listOf(1L), 7, achse)) +
@@ -89,5 +89,39 @@ class OnnxDftUmbauTest {
         val dir = Files.createTempDirectory("amsel-dft2").toFile().apply { deleteOnExit() }
         val invers = File(dir, "invers.onnx").apply { writeBytes(modell(32, 2, inverse = 1)) }
         assertNull(OnnxDftUmbau.gpuFassung(invers, File(dir, "cache")))
+    }
+
+    @Test
+    fun `DFT ueber eine andere Achse wird nicht umgebaut`() {
+        val dir = Files.createTempDirectory("amsel-dft3").toFile().apply { deleteOnExit() }
+        // Achse 1 waere die Achse der Frames: der Umbau rechnete sonst eine DFT ueber N, ohne Fehler
+        val falsch = File(dir, "achse1.onnx").apply { writeBytes(modell(32, 4, dftAchse = 1)) }
+        assertNull(OnnxDftUmbau.gpuFassung(falsch, File(dir, "cache")))
+        // -2 ist dieselbe Achse wie 2
+        val negativ = File(dir, "achse-2.onnx").apply { writeBytes(modell(32, 4, dftAchse = -2)) }
+        assertNotNull(OnnxDftUmbau.gpuFassung(negativ, File(dir, "cache")))
+    }
+
+    @Test
+    fun `kaputte Datei - kein Umbau, keine Endlosschleife`() {
+        val dir = Files.createTempDirectory("amsel-dft4").toFile().apply { deleteOnExit() }
+        val gut = modell(32, 2)
+        // Laenge eines Felds auf einen riesigen Wert setzen (Graph-Feld 7: Kopf 0x3A, dann Laenge)
+        val i = gut.indexOfFirst { it == 0x3A.toByte() }
+        val kaputt = gut.copyOfRange(0, i + 1) + byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x0F) + gut.copyOfRange(i + 2, gut.size)
+        val datei = File(dir, "kaputt.onnx").apply { writeBytes(kaputt) }
+        assertNull(OnnxDftUmbau.gpuFassung(datei, File(dir, "cache")))
+        assertNull(OnnxDftUmbau.gpuFassung(File(dir, "leer.onnx").apply { writeBytes(ByteArray(0)) }, File(dir, "cache")))
+    }
+
+    @Test
+    fun `verwerfen loescht die Fassung, danach entsteht sie neu`() {
+        val dir = Files.createTempDirectory("amsel-dft5").toFile().apply { deleteOnExit() }
+        val original = File(dir, "m.onnx").apply { writeBytes(modell(32, 2)) }
+        val cache = File(dir, "cache")
+        val gpu = assertNotNull(OnnxDftUmbau.gpuFassung(original, cache))
+        OnnxDftUmbau.verwerfen(original, cache)
+        assertTrue(!gpu.exists())
+        assertNotNull(OnnxDftUmbau.gpuFassung(original, cache))
     }
 }

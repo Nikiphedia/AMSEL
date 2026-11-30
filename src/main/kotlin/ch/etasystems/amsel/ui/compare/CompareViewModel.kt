@@ -970,6 +970,14 @@ class CompareViewModel {
      */
     fun signalBereich(state: CompareUiState): ch.etasystems.amsel.ui.signal.SignalBereich? {
         if (state.totalDurationSec <= 0f) return null
+        // Neu laden, wenn Aufnahme, Kanal (neuer Cache) oder Filter der Bearbeitung wechseln
+        val quelle = state.pcmCache ?: state.audioSegment
+        val kennung = "${state.activeAudioFileId}|${System.identityHashCode(quelle)}|${state.filterConfig.hashCode()}"
+        val rate = state.pcmCache?.sampleRate ?: state.audioSegment?.sampleRate ?: 0
+        return signalBereichOhneKennung(state)?.copy(kennung = kennung, rate = rate)
+    }
+
+    private fun signalBereichOhneKennung(state: CompareUiState): ch.etasystems.amsel.ui.signal.SignalBereich? {
         val sel = state.selection
         val daten = state.zoomedSpectrogramData
         if (sel != null && daten != null && state.viewEndSec > state.viewStartSec) {
@@ -1408,12 +1416,30 @@ class CompareViewModel {
             val geladen = geladeneDateien.associate { it.audioFile.name to it.fileId }
             val dauer = geladeneDateien.associate { it.fileId to it.durationSec }
 
-            val ergebnis = try {
+            val gelesen = try {
                 ch.etasystems.amsel.core.export.RavenSelectionImporter.importiere(datei, aktiveId, geladen, dauer)
             } catch (e: Exception) {
                 _localState.update { it.copy(statusText = "Raven-Lesefehler: ${e.message}") }
                 return
             }
+            // PIROL: weitere Kandidaten und Genauigkeit der Position aus der Detektionsdatei daneben.
+            // Fehlt sie oder ist sie unlesbar, bleibt es bei der Tabelle.
+            var ergaenzt = 0
+            val ergebnis = if (gelesen.istPirol) {
+                val detektionsDatei = ch.etasystems.amsel.core.importer.PirolDetektionen.dateiZurTabelle(datei)
+                if (detektionsDatei != null) {
+                    try {
+                        val e = ch.etasystems.amsel.core.importer.PirolDetektionen.ergaenze(
+                            gelesen.annotationen, ch.etasystems.amsel.core.importer.PirolDetektionen.lese(detektionsDatei), gelesen.spalten
+                        )
+                        ergaenzt = e.mitAlternativen
+                        gelesen.copy(annotationen = e.annotationen)
+                    } catch (e: Exception) {
+                        logger.warn("Detektionsdatei nicht lesbar: {}", detektionsDatei, e)
+                        gelesen
+                    }
+                } else gelesen
+            } else gelesen
 
             if (ergebnis.annotationen.isEmpty() && ergebnis.fehler.isNotEmpty()) {
                 _localState.update { it.copy(statusText = "Raven-Import: ${ergebnis.fehler.first()}") }
@@ -1472,8 +1498,9 @@ class CompareViewModel {
             val anzahlDateien = neue.map { it.audioFileId }.distinct().size
             val doppeltHinweis = if (schonDa > 0) ", $schonDa schon vorhanden" else ""
             val verteilHinweis = if (anzahlDateien > 1) " in $anzahlDateien Dateien" else ""
+            val kandidatenHinweis = if (ergaenzt > 0) ", $ergaenzt mit weiteren Kandidaten" else ""
             _localState.update {
-                it.copy(statusText = "Raven-Import: ${neue.size} Annotationen$verteilHinweis$doppeltHinweis$gpsHinweis$fehlerHinweis$dateiHinweis")
+                it.copy(statusText = "Raven-Import: ${neue.size} Annotationen$verteilHinweis$kandidatenHinweis$doppeltHinweis$gpsHinweis$fehlerHinweis$dateiHinweis")
             }
     }
 
@@ -1521,6 +1548,34 @@ class CompareViewModel {
     }
 
     fun toggleLoop() = playbackManager.toggleLoop()
+
+    /** Meldung in der Statuszeile (z.B. Ergebnis eines Exports aus der Oberflaeche). */
+    fun meldeStatus(text: String) {
+        _localState.update { it.copy(statusText = text) }
+    }
+
+    /**
+     * Sprach-Memo einer PIROL-Annotation abspielen (Spalte "Memo", z.B. `memos/<id>.wav`).
+     * Der Pfad gilt relativ zum Ordner der Aufnahme, zu der die Annotation gehoert (Session-Ordner).
+     */
+    fun playMemo(annotation: ch.etasystems.amsel.core.annotation.Annotation) {
+        val datei = memoDatei(annotation) ?: run {
+            _localState.update { it.copy(statusText = "Kein Sprach-Memo an dieser Annotation") }
+            return
+        }
+        playbackManager.playMemo(datei)
+    }
+
+    /** Datei des Sprach-Memos einer Annotation; null = keines eingetragen. Prueft nicht, ob es sie gibt. */
+    fun memoDatei(annotation: ch.etasystems.amsel.core.annotation.Annotation): java.io.File? {
+        val pfad = annotation.zusatz["Memo"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val direkt = java.io.File(pfad)
+        if (direkt.isAbsolute) return direkt
+        val loaded = audioManager.state.value.loadedFiles
+        val ordner = (loaded[annotation.audioFileId] ?: loaded.values.firstOrNull())
+            ?.audioFile?.absoluteFile?.parentFile ?: return null
+        return java.io.File(ordner, pfad)
+    }
 
     fun playReferenceAudio(result: ch.etasystems.amsel.core.annotation.MatchResult) {
         val results = _uiState.value.activeAnnotation?.matchResults ?: emptyList()

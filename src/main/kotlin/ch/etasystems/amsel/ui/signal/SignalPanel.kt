@@ -56,11 +56,24 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** Zeitbereich fuer den Signal-Tab (Sekunden in der Aufnahme), Frequenzband der Auswahl falls vorhanden. */
-data class SignalBereich(val startSec: Float, val endSec: Float, val vonHz: Float?, val bisHz: Float?, val quelle: String)
+/**
+ * Zeitbereich fuer den Signal-Tab (Sekunden in der Aufnahme), Frequenzband der Auswahl falls vorhanden.
+ * [kennung] aendert sich mit der Aufnahme, dem Kanal oder den Filtern der Bearbeitung: dann wird neu geladen.
+ * [rate] Abtastrate der Aufnahme (begrenzt die Laenge des Ausschnitts), 0 = unbekannt.
+ */
+data class SignalBereich(
+    val startSec: Float, val endSec: Float, val vonHz: Float?, val bisHz: Float?, val quelle: String,
+    val kennung: String = "", val rate: Int = 0
+)
 
-/** Laengster Ausschnitt, den der Tab laedt (Speicher bei hohen Raten: 60 s bei 384 kHz = 92 MB). */
+/** Laengster Ausschnitt in Sekunden. */
 private const val MAX_SEKUNDEN = 60f
+
+/**
+ * Hoechstens so viele Samples (Speicher und Rechenzeit bei hohen Raten: 60 s bei 48 kHz = 2.9 M,
+ * bei 384 kHz waeren es 23 M). Bei hohen Raten wird der Ausschnitt deshalb kuerzer als 60 s.
+ */
+private const val MAX_SAMPLES = 6_000_000
 
 private fun f(x: Double, n: Int) = if (x.isNaN()) "-" else String.format(Locale.US, "%.${n}f", x)
 private fun hz(x: Double) = if (x >= 1000) "${f(x / 1000, 2)} kHz" else "${f(x, 0)} Hz"
@@ -120,25 +133,31 @@ fun SignalPanel(
     var segment by remember { mutableStateOf<AudioSegment?>(null) }
     var meldung by remember { mutableStateOf("") }
     var geladenVon by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(bereich?.startSec, bereich?.endSec, mitBearbeitung) {
+    LaunchedEffect(bereich?.startSec, bereich?.endSec, bereich?.kennung, mitBearbeitung) {
         val b = bereich ?: run { segment = null; meldung = "Keine Aufnahme"; return@LaunchedEffect }
         delay(250)
-        val ende = min(b.endSec, b.startSec + MAX_SEKUNDEN)
-        meldung = if (b.endSec - b.startSec > MAX_SEKUNDEN) "nur die ersten ${MAX_SEKUNDEN.toInt()} s" else ""
-        segment = try { laden(b.startSec, ende, mitBearbeitung) } catch (e: Exception) { meldung = "Laden: ${e.message}"; null }
+        val hoechstens = if (b.rate > 0) min(MAX_SEKUNDEN, MAX_SAMPLES.toFloat() / b.rate) else MAX_SEKUNDEN
+        val ende = min(b.endSec, b.startSec + hoechstens)
+        meldung = if (b.endSec - b.startSec > hoechstens) "nur die ersten ${f(hoechstens.toDouble(), 1)} s" else ""
+        segment = try {
+            laden(b.startSec, ende, mitBearbeitung).also { if (it == null || it.samples.isEmpty()) meldung = "Kein Audio in diesem Bereich" }
+        } catch (e: Exception) { meldung = "Laden: ${e.message}"; null }
         geladenVon = b.startSec
     }
 
     val bandVon = bandVonText.replace(',', '.').toDoubleOrNull()?.times(1000)
     val bandBis = bandBisText.replace(',', '.').toDoubleOrNull()?.times(1000)
     val huelleMs = huelleMsText.replace(',', '.').toDoubleOrNull()?.coerceIn(0.05, 200.0) ?: 1.0
+    // Band wirkt nur, wenn mindestens eine Grenze gilt und "von" unter "bis" liegt
+    val bandVerkehrt = bandVon != null && bandBis != null && bandVon >= bandBis
+    val bandAktiv = bandAn && (bandVon != null || bandBis != null) && !bandVerkehrt
 
     // Aufbereiten: Bandpass, Pyramide, Huellkurve
     var auf by remember { mutableStateOf<Aufbereitet?>(null) }
-    LaunchedEffect(segment, bandAn, bandVon, bandBis, huelleAn, huelleMs) {
+    LaunchedEffect(segment, bandAktiv, bandVon, bandBis, huelleAn, huelleMs) {
         val s = segment ?: run { auf = null; return@LaunchedEffect }
         auf = withContext(Dispatchers.Default) {
-            val x = if (bandAn && (bandVon != null || bandBis != null))
+            val x = if (bandAktiv)
                 SignalAnalyse.bandpass(s.samples, s.sampleRate, bandVon ?: 0.0, bandBis ?: Double.MAX_VALUE) else s.samples
             var spitze = 0f
             for (v in x) spitze = max(spitze, abs(v))
@@ -179,16 +198,18 @@ fun SignalPanel(
     // Spektrum des Teilbereichs (sonst des ganzen Ausschnitts)
     var spektrum by remember { mutableStateOf<Spektrum?>(null) }
     var kennwerte by remember { mutableStateOf<SpektrumKennwerte?>(null) }
-    LaunchedEffect(auf, teil, fftGroesse, fenster, ueberlappung, bandAn, bandVon, bandBis) {
+    LaunchedEffect(auf, teil, fftGroesse, fenster, ueberlappung, bandAktiv, bandVon, bandBis) {
         val a = auf ?: run { spektrum = null; kennwerte = null; return@LaunchedEffect }
         val (von, bis) = teil ?: (0.0 to dauer)
         val i0 = (von * a.rate).toInt().coerceIn(0, a.samples.size); val i1 = (bis * a.rate).toInt().coerceIn(i0, a.samples.size)
         if (i1 - i0 < 16) { spektrum = null; kennwerte = null; return@LaunchedEffect }
+        // Beim Ziehen des Teilbereichs kommt je Mausbewegung ein neuer Wert: erst rechnen, wenn er ruht
+        if (teil != null) delay(80)
         val s = withContext(Dispatchers.Default) {
             SignalAnalyse.welch(a.samples.copyOfRange(i0, i1), a.rate, fftGroesse, fenster, ueberlappung)
         }
         spektrum = s
-        kennwerte = if (bandAn && (bandVon != null || bandBis != null))
+        kennwerte = if (bandAktiv)
             SignalAnalyse.kennwerte(s, bandVon ?: 0.0, bandBis ?: Double.MAX_VALUE) else SignalAnalyse.kennwerte(s)
     }
 
@@ -215,6 +236,7 @@ fun SignalPanel(
             Haken("Band", bandAn) { bandAn = it }
             Zahl(bandVonText, { bandVonText = it }, "von kHz")
             Zahl(bandBisText, { bandBisText = it }, "bis kHz")
+            if (bandAn && bandVerkehrt) Text("von >= bis: Band aus", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFA000))
             Haken("Huellkurve", huelleAn) { huelleAn = it }
             Zahl(huelleMsText, { huelleMsText = it }, "ms")
             Haken("Pulse", pulseAn) { pulseAn = it }
@@ -245,6 +267,7 @@ fun SignalPanel(
                     modifier = Modifier.fillMaxSize().background(Color(0xFF121212))
                         .onPointerEvent(PointerEventType.Scroll) { e ->
                             val ch = e.changes.first()
+                            if (a == null || dauer <= 0.0) return@onPointerEvent  // noch nichts geladen
                             val dy = ch.scrollDelta.y
                             val w = size.width.toFloat()
                             val spanne = zeitBis - zeitVon
@@ -256,7 +279,9 @@ fun SignalPanel(
                                 }
                                 else -> {
                                     val mitte = zeitVon + spanne * (ch.position.x / w)
-                                    val neu = (spanne * if (dy > 0) 1.25 else 0.8).coerceIn(20.0 / max(1, a?.rate ?: 1), max(dauer, 1e-3))
+                                    // Kleinste Spanne 20 Samples, groesste der ganze Ausschnitt (kuerzer als 20 Samples: ganz)
+                                    val groesste = max(dauer, 1e-6)
+                                    val neu = (spanne * if (dy > 0) 1.25 else 0.8).coerceIn(min(20.0 / a.rate, groesste), groesste)
                                     var v = mitte - neu * (ch.position.x / w)
                                     v = v.coerceIn(0.0, max(0.0, dauer - neu)); zeitVon = v; zeitBis = v + neu
                                 }
@@ -303,13 +328,15 @@ fun SignalPanel(
                         .onPointerEvent(PointerEventType.Exit) { maus = null }
                         .onPointerEvent(PointerEventType.Scroll) { e ->
                             val ch = e.changes.first()
-                            val x = (ch.position.x / size.width).toDouble()
+                            // Diagramm beginnt rechts der dB-Achse (SPEKTRUM_LINKS), wie in zeichneSpektrum
+                            val x = ((ch.position.x - SPEKTRUM_LINKS) / (size.width - SPEKTRUM_LINKS)).toDouble().coerceIn(0.0, 1.0)
                             val mitte = xZuHz(x, fVon, fBis, logFrequenz)
                             val faktor = if (ch.scrollDelta.y > 0) 1.25 else 0.8
                             if (logFrequenz) {
                                 val lv = ln(max(fVon, 10.0)); val lb = ln(fBis); val lm = ln(max(mitte, 10.0))
                                 val nv = lm - (lm - lv) * faktor; val nb = lm + (lb - lm) * faktor
-                                fVon = kotlin.math.exp(nv).coerceIn(0.0, nyquist); fBis = kotlin.math.exp(nb).coerceIn(fVon + 10, nyquist)
+                                // Mindestens 10 Hz breit und ganz unter Nyquist
+                                fVon = kotlin.math.exp(nv).coerceIn(0.0, max(0.0, nyquist - 10)); fBis = kotlin.math.exp(nb).coerceIn(fVon + 10, max(fVon + 10, nyquist))
                             } else {
                                 val neu = ((fBis - fVon) * faktor).coerceIn(50.0, nyquist)
                                 var v = mitte - neu * x; v = v.coerceIn(0.0, max(0.0, nyquist - neu)); fVon = v; fBis = v + neu
@@ -319,7 +346,7 @@ fun SignalPanel(
                         .pointerInput(nyquist) { detectTapGestures(onDoubleTap = { fVon = 0.0; fBis = nyquist }) }
                 ) {
                     zeichneSpektrum(spektrum, kennwerte, fVon, fBis, logFrequenz, dbBereich,
-                        if (bandAn) bandVon else null, if (bandAn) bandBis else null, maus, messer, achsenStil, farbeWelle, farbeHuelle, farbeCursor)
+                        if (bandAktiv) bandVon else null, if (bandAktiv) bandBis else null, maus, messer, achsenStil, farbeWelle, farbeHuelle, farbeCursor)
                 }
             }
         }
@@ -510,6 +537,9 @@ private fun DrawScope.zeichneOszilloskop(
 private fun hzZuX(hz: Double, von: Double, bis: Double, log: Boolean): Double =
     if (log) (ln(max(hz, 10.0)) - ln(max(von, 10.0))) / (ln(bis) - ln(max(von, 10.0))) else (hz - von) / (bis - von)
 
+/** Breite der dB-Achse links im Spektrum (Pixel); das Diagramm beginnt dort. */
+private const val SPEKTRUM_LINKS = 34f
+
 private fun xZuHz(x: Double, von: Double, bis: Double, log: Boolean): Double =
     if (log) kotlin.math.exp(ln(max(von, 10.0)) + x * (ln(bis) - ln(max(von, 10.0)))) else von + x * (bis - von)
 
@@ -518,7 +548,7 @@ private fun DrawScope.zeichneSpektrum(
     bandVon: Double?, bandBis: Double?, maus: Offset?, messer: TextMeasurer, stil: TextStyle,
     kurve: Color, markeFarbe: Color, cursorFarbe: Color
 ) {
-    val links = 34f; val unten = 14f
+    val links = SPEKTRUM_LINKS; val unten = 14f
     val w = size.width - links; val h = size.height - unten
     if (w <= 0 || h <= 0) return
     fun x(hz: Double) = (links + hzZuX(hz, fVon, fBis, log) * w).toFloat()
@@ -576,7 +606,7 @@ private fun DrawScope.zeichneSpektrum(
     maus?.let { m ->
         if (m.x < links) return@let
         val fq = xZuHz(((m.x - links) / w).toDouble(), fVon, fBis, log)
-        val i = ((fq / (s.frequenzHz.last() / (s.frequenzHz.size - 1))).toInt()).coerceIn(0, s.pegelDb.size - 1)
+        val i = Math.round(fq / (s.frequenzHz.last() / (s.frequenzHz.size - 1))).toInt().coerceIn(0, s.pegelDb.size - 1)
         drawLine(cursorFarbe.copy(alpha = 0.7f), Offset(m.x, 0f), Offset(m.x, h))
         text(messer, "${hz(fq)}  ${f(s.pegelDb[i], 1)} dB", m.x + 4, 16f, stil.copy(color = cursorFarbe))
     }
@@ -612,7 +642,7 @@ private fun messzeile(
 
 /** Pulse als CSV (Semikolon, Punkt als Dezimaltrenner); Zeiten in Sekunden in der Aufnahme. */
 private fun pulsCsv(pulse: List<Puls>, ausschnittBeginn: Double): String {
-    val sb = StringBuilder("﻿Nr;Beginn_s;Ende_s;Dauer_ms;Periode_ms;Spitze_s;Spitze_dB\n")
+    val sb = StringBuilder("\uFEFFNr;Beginn_s;Ende_s;Dauer_ms;Periode_ms;Spitze_s;Spitze_dB\n")
     pulse.forEachIndexed { i, p ->
         val periode = if (i > 0) (p.startSec - pulse[i - 1].startSec) * 1000 else Double.NaN
         sb.append(i + 1).append(';')
@@ -624,7 +654,7 @@ private fun pulsCsv(pulse: List<Puls>, ausschnittBeginn: Double): String {
 }
 
 private fun spektrumCsv(s: Spektrum): String {
-    val sb = StringBuilder("﻿Frequenz_Hz;Pegel_dB\n")
+    val sb = StringBuilder("\uFEFFFrequenz_Hz;Pegel_dB\n")
     for (i in s.frequenzHz.indices) sb.append(String.format(Locale.US, "%.3f;%.3f\n", s.frequenzHz[i], s.pegelDb[i]))
     return sb.toString()
 }

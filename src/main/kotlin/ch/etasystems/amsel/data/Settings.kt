@@ -180,6 +180,8 @@ data class AppSettings(
     val mehrkanalAlle: Boolean = false,
     /** Mehrkanal-Scan: Art gilt als erkannt, wenn so viele Kanaele sie im selben Fenster ueber der Schwelle haben. */
     val mehrkanalMindestens: Int = 2,
+    /** Scan im Hintergrund: Artenerkennung auf der CPU mit halb so vielen Threads und tiefer Prioritaet. */
+    val scanImHintergrund: Boolean = false,
     /** Event-Klick: Vorlauf in Sekunden (wie viel vor dem Event angezeigt wird) */
     val eventPrerollSec: Float = 10f,
     /** Event-Klick: Nachlauf in Sekunden (wie viel nach dem Event angezeigt wird) */

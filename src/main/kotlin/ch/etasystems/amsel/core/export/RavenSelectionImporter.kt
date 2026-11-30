@@ -21,6 +21,7 @@ import java.time.format.DateTimeFormatter
  *                        Position der Datei und, bei PIROL-Tabellen, Datum und Uhrzeit des
  *                        Dateianfangs. Nur gesetzte Felder sind gefuellt.
  * @property istPirol     Die Tabelle stammt aus PIROL (Spalten "Cluster" und "Windows").
+ * @property spalten      Spaltennamen der Kopfzeile.
  */
 data class RavenImportResult(
     val annotationen: List<Annotation>,
@@ -28,7 +29,8 @@ data class RavenImportResult(
     val fehler: List<String>,
     val andereDatei: Int = 0,
     val metaJeDatei: Map<String, RecordingMetadata> = emptyMap(),
-    val istPirol: Boolean = false
+    val istPirol: Boolean = false,
+    val spalten: List<String> = emptyList()
 )
 
 /**
@@ -98,7 +100,9 @@ object RavenSelectionImporter {
         SPALTE_ZEIT, "Common Name", "Lat", "Lon", "Simultan", "Moeglich", "Gleich",
         "Second Model", "Second Status", "Second Score", "Second Top Species", "Second Top Score", "Second Rank",
         SPALTE_STATUS, SPALTE_KORREKTUR, SPALTE_CLUSTER, SPALTE_FENSTER, SPALTE_MEMO,
-        SPALTE_ANZAHL, SPALTE_ATLAS, SPALTE_PIROL_NOTIZ, SPALTE_MANUELL, "Session-Bemerkung"
+        SPALTE_ANZAHL, SPALTE_ATLAS, SPALTE_PIROL_NOTIZ, SPALTE_MANUELL, "Session-Bemerkung",
+        // Von AMSEL aus detections.jsonl uebernommen (PirolDetektionen), im AMSEL-Export mitgeschrieben
+        ch.etasystems.amsel.core.importer.PirolDetektionen.GENAUIGKEIT
     )
 
     /** Verifikationsstatus einer Zeile, aus den Schreibweisen von PIROL und des AMSEL-Exports. */
@@ -400,7 +404,7 @@ object RavenSelectionImporter {
             }
         }
 
-        return RavenImportResult(annotationen, gpsMetadata, fehler, andereDatei, metaJeDatei, istPirol)
+        return RavenImportResult(annotationen, gpsMetadata, fehler, andereDatei, metaJeDatei, istPirol, header)
     }
 
     private val ZEIT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")

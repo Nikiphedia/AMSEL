@@ -20,6 +20,9 @@ import java.io.File
 
 enum class PlaybackMode { MAIN, REFERENCE }
 
+/** Vorsatz von [PlaybackManager.State.playingReferenceId], solange ein Sprach-Memo spielt. */
+const val MEMO_PRAEFIX = "memo:"
+
 /**
  * Verwaltet Audio-Wiedergabe: Play/Pause/Stop, Positions-Tracking, Referenz-Audio.
  * Besitzt die AudioPlayer-Instanz und deren Lifecycle.
@@ -70,6 +73,12 @@ class PlaybackManager(
     @Volatile private var lastPlaySegment: AudioSegment? = null
     @Volatile private var lastPlayOffsetSec: Float = 0f
 
+    /**
+     * Ein Sprach-Memo (PIROL) spielt; sein Ende startet keinen Loop. Geloescht beim Ende des Memos und
+     * wenn Aufnahme oder Referenz es ersetzen ([togglePlayPause], [playReferenceAudio], [reset]).
+     */
+    @Volatile private var memoAktiv = false
+
     /** Referenz-Daten fuer Loop/Seek/Navigation (AP-46) */
     @Volatile private var lastReferenceSegment: AudioSegment? = null
     @Volatile private var currentReferenceResults: List<ch.etasystems.amsel.core.annotation.MatchResult> = emptyList()
@@ -84,6 +93,11 @@ class PlaybackManager(
                 val isNowPlaying = playbackState == AudioPlayer.PlaybackState.PLAYING
                 val isNowPaused = playbackState == AudioPlayer.PlaybackState.PAUSED
 
+                // Sprach-Memo: das kurze STOPPED beim Start (play() stoppt zuerst) uebergehen,
+                // sonst ginge die Kennung des Memos verloren
+                if (memoAktiv && playbackState == AudioPlayer.PlaybackState.STOPPED &&
+                    audioPlayer.state.value != AudioPlayer.PlaybackState.STOPPED) return@collect
+
                 _state.update {
                     it.copy(
                         isPlaying = isNowPlaying,
@@ -93,6 +107,13 @@ class PlaybackManager(
                     )
                 }
                 onStateChanged()
+
+                // Ende eines Sprach-Memos: kein Loop-Neustart der Aufnahme oder Referenz
+                if (memoAktiv && !isNowPlaying && !isNowPaused) {
+                    memoAktiv = false
+                    wasPlaying = false
+                    return@collect
+                }
 
                 // Transition: war am Spielen → jetzt gestoppt
                 // (seekWithOffset emittiert KEIN STOPPED, also feuert das nur bei echtem Stop)
@@ -220,6 +241,10 @@ class PlaybackManager(
                 } else playSegment
 
                 onStatusUpdate("")
+                if (memoAktiv) {
+                    memoAktiv = false
+                    _state.update { it.copy(playingReferenceId = "") }
+                }
                 // Segment fuer Loop-Restart merken (AP-29)
                 lastPlaySegment = finalSegment
                 lastPlayOffsetSec = viewStartSec
@@ -245,6 +270,8 @@ class PlaybackManager(
     ) {
         if (!_state.value.isPlaying && !_state.value.isPaused) return
         if (audioSegment == null && pcmCache == null) return
+        // Waehrend ein Sprach-Memo spielt, gilt Springen nicht der Aufnahme
+        if (memoAktiv) return
 
         val currentPos = audioPlayer.positionSec.value
         val newPos = (currentPos + deltaSec).coerceIn(0f, totalDurationSec - 0.1f)
@@ -359,6 +386,7 @@ class PlaybackManager(
                 val decoded = AudioDecoder.decode(audioFile)
                 val segment = AudioSegment(decoded.samples, decoded.sampleRate)
                 lastReferenceSegment = segment
+                memoAktiv = false  // ersetzt ein laufendes Memo
                 _state.update { it.copy(
                     playingReferenceId = result.recordingId,
                     playbackMode = PlaybackMode.REFERENCE,
@@ -377,6 +405,40 @@ class PlaybackManager(
     }
 
     /**
+     * Spielt ein Sprach-Memo (PIROL, `memos/<id>.wav`) ganz ab; der Wiedergabemodus bleibt.
+     * Erneuter Aufruf mit demselben Memo, waehrend es spielt, stoppt es. Waehrend das Memo
+     * spielt, ist [State.playingReferenceId] = [MEMO_PRAEFIX] + Pfad.
+     */
+    fun playMemo(datei: File) {
+        val kennung = MEMO_PRAEFIX + datei.absolutePath
+        if (_state.value.playingReferenceId == kennung && (_state.value.isPlaying || _state.value.isPaused)) {
+            audioPlayer.stop()
+            return
+        }
+        scope.launch {
+            if (!datei.isFile) {
+                onStatusUpdate("Sprach-Memo nicht gefunden: ${datei.path}")
+                return@launch
+            }
+            try {
+                val decoded = AudioDecoder.decode(datei)
+                val segment = AudioSegment(decoded.samples, decoded.sampleRate)
+                // play() beendet eine laufende Wiedergabe; deren Ende startet keinen Loop
+                // (wasPlaying = false), wie beim Abspielen einer Referenz
+                memoAktiv = true
+                wasPlaying = false
+                _state.update { it.copy(playingReferenceId = kennung) }
+                onStatusUpdate("Sprach-Memo: ${datei.name} (${"%.1f".format(java.util.Locale.US, segment.durationSec)} s)")
+                audioPlayer.play(segment, 0f, null)
+            } catch (e: Exception) {
+                memoAktiv = false
+                _state.update { it.copy(playingReferenceId = "") }
+                onStatusUpdate("Sprach-Memo nicht abspielbar: ${e.message}")
+            }
+        }
+    }
+
+    /**
      * Viewport-Follow: wird vom ViewModel aufgerufen wenn Position-Updates eintreffen.
      * Prueft ob die aktuelle Position ausserhalb des sichtbaren Bereichs liegt.
      * Nur im MAIN-Modus — Referenz-Positionen beziehen sich auf eine andere Aufnahme.
@@ -385,6 +447,8 @@ class PlaybackManager(
         val pos = audioPlayer.positionSec.value
         if (!_state.value.isPlaying || pos <= 0f) return
         if (_state.value.playbackMode != PlaybackMode.MAIN) return
+        // Ein Sprach-Memo hat eine eigene Zeitachse: die Ansicht folgt ihm nicht
+        if (memoAktiv) return
 
         val viewDuration = viewEndSec - viewStartSec
 
@@ -410,6 +474,7 @@ class PlaybackManager(
 
     /** State zuruecksetzen (bei Datei-Schliessung). */
     fun reset() {
+        memoAktiv = false
         audioPlayer.stop()
         viewportChangedDuringPlayback = false
         wasPlaying = false

@@ -227,6 +227,11 @@ namespace AmselDialog
             var specs = Filter(filter);
             d.SetFileTypes((uint)specs.Length, specs);
             d.SetFileTypeIndex((uint)Math.Max(1, filterIndex));
+            // Endung des gewaehlten Typs anhaengen lassen (Windows passt sie beim Typwechsel an):
+            // so gilt die Rueckfrage vor dem Ueberschreiben fuer den Namen, der wirklich geschrieben wird
+            int wahl = Math.Min(Math.Max(1, filterIndex), specs.Length) - 1;
+            string muster = specs[wahl].Muster.Split(';')[0];
+            if (muster.StartsWith("*.") && muster.IndexOf('*', 1) < 0) d.SetDefaultExtension(muster.Substring(2));
             var s = Ordner(start); if (s != null) d.SetFolder(s);
             if (!string.IsNullOrEmpty(name)) d.SetFileName(name);
             var ereignisse = new ListenAnsicht(); uint cookie; d.Advise(ereignisse, out cookie);

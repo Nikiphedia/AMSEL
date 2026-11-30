@@ -64,6 +64,10 @@ fun AnnotationPanel(
     isSoloMode: Boolean = false,
     viewStartSec: Float = 0f,
     viewEndSec: Float = 0f,
+    /** Sprach-Memo einer Annotation abspielen oder stoppen (PIROL); null = keine Memo-Knoepfe */
+    onMemo: ((Annotation) -> Unit)? = null,
+    /** true, solange das Memo dieser Annotation spielt */
+    memoSpielt: (Annotation) -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
     // Solo-Filter: nur Annotations anzeigen die den sichtbaren Viewport ueberlappen
@@ -244,7 +248,9 @@ fun AnnotationPanel(
                                     onUpdateLabel = { label -> onUpdateLabel(annotation.id, label) },
                                     onStartEdit = { onStartEdit(annotation.id) },
                                     onStopEdit = onStopEdit,
-                                    onToggleSelection = { onToggleSelection(annotation.id) }
+                                    onToggleSelection = { onToggleSelection(annotation.id) },
+                                    onMemo = onMemo?.let { f -> { f(annotation) } },
+                                    memoSpielt = memoSpielt(annotation)
                                 )
                             }
                         }
@@ -402,7 +408,10 @@ private fun AnnotationItem(
     onUpdateLabel: (String) -> Unit,
     onStartEdit: () -> Unit,
     onStopEdit: () -> Unit,
-    onToggleSelection: () -> Unit = {}
+    onToggleSelection: () -> Unit = {},
+    /** Sprach-Memo abspielen/stoppen; null = kein Knopf */
+    onMemo: (() -> Unit)? = null,
+    memoSpielt: Boolean = false
 ) {
     val color = Color(ANNOTATION_COLORS[annotation.colorIndex % ANNOTATION_COLORS.size])
     val bgColor = if (isActive) {
@@ -558,6 +567,21 @@ private fun AnnotationItem(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Sprach-Memo (PIROL): abspielen / stoppen
+            if (onMemo != null && annotation.zusatz["Memo"]?.isNotBlank() == true) {
+                IconButton(
+                    onClick = onMemo,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        if (memoSpielt) Icons.Default.Stop else Icons.Default.RecordVoiceOver,
+                        contentDescription = if (memoSpielt) "Sprach-Memo stoppen" else "Sprach-Memo abspielen",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }
