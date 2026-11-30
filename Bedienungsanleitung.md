@@ -2,7 +2,7 @@
 
 ## Sonogramm-Analyse und Artenerkennung
 
-Version 0.0.10
+Version 0.0.11
 
 ---
 
@@ -22,6 +22,9 @@ AMSEL (Another Mel Spectrogram Event Locator) ist eine Desktop-Anwendung zur aku
 - **GPX-Tracklog Import** (automatische GPS-Zuordnung per Zeitstempel-Matching)
 - **Export** im wissenschaftlichen Stil: PNG (600 DPI), PDF-Bericht, CSV, Raven-Tabelle
 - **Projekt-Verwaltung**: mehrere Audio-Dateien pro Projekt, stabile IDs
+- **Signal-Ansicht**: Oszilloskop und Spektrum fuer Detailmessungen (Kapitel 6a)
+- **Stapelverarbeitung, Artenuebersicht, Karte, Modellvergleich** (Kapitel 9)
+- **Rechnen auf der Grafikkarte** (NVIDIA, optional)
 
 ---
 
@@ -33,7 +36,7 @@ AMSEL (Another Mel Spectrogram Event Locator) ist eine Desktop-Anwendung zur aku
 - Internetverbindung fuer Xeno-Canto API (optional, fuer Online-Vergleich und Datenbank-Download)
 
 ### Installation
-1. Installer `AMSEL-0.0.10.msi` von https://github.com/Nikiphedia/AMSEL/releases/latest herunterladen.
+1. Installer `AMSEL-0.0.11.msi` von https://github.com/Nikiphedia/AMSEL/releases/latest herunterladen.
 2. Installer ausfuehren und den Anweisungen folgen. Das Programm wird unter `C:\Program Files\AMSEL` installiert und ein Startmenue-Eintrag erstellt.
 
 Der Installer ist nicht mit einem anerkannten Zertifikat signiert. Windows SmartScreen zeigt deshalb beim Start eine Warnung: "Weitere Informationen" und dann "Trotzdem ausfuehren" waehlen.
@@ -163,6 +166,26 @@ Aenderungen werden sofort neu berechnet — das aktuelle Spektrogramm wird aktua
 
 ---
 
+## 6a. Signal-Ansicht (Oszilloskop und Spektrum)
+
+In der Werkzeugleiste den Modus **"Signal"** waehlen. Gezeigt wird der Ausschnitt der Zoom-Ansicht (hoechstens 6 Mio. Samples).
+
+**Oszilloskop:**
+- Mausrad zoomt bis auf einzelne Samples; ein Teilbereich laesst sich mit der Maus aufziehen
+- Cursor A und B mit Zeit- und Pegelabstand
+- Huellkurve und Pulserkennung mit Statistik (Anzahl, Periode, Dauer, Rate, Tastgrad), z. B. fuer Heuschrecken
+- Bandpass ohne Zeitversatz (vorwaerts und rueckwaerts gefiltert). Ist "von" groesser oder gleich "bis", ist der Bandpass aus
+- Waehrend die Aufnahme spielt, laeuft die Wiedergabelinie mit
+
+**Spektrum (Welch):**
+- FFT 256 bis 65536, sechs Fensterfunktionen, Ueberlappung, lineare oder logarithmische Frequenzachse
+- Kennwerte: Spitze, Band bei -3 und -10 dB, Quartile der Energie
+- Mit dem Flat-Top-Fenster sind die Pegel auf 0.1 dB genau
+
+Pulse und Spektrum lassen sich kopieren und als CSV speichern.
+
+---
+
 ## 7. Markierungen (Annotationen)
 
 ### Manuell markieren
@@ -231,6 +254,26 @@ Der Scan rechnet zuerst den sichtbaren Abschnitt und zeigt dessen Ergebnisse an,
 
 Unter Einstellungen → Tab "Analyse" → "Stille Abschnitte ueberspringen" laesst sich einstellen, ob leise Fenster ausgelassen werden (Vorgabe: aus, jedes Fenster wird gerechnet).
 
+**Nachfrage vor dem Scan:** AMSEL zeigt, welche Erkennungen schon vorhanden sind (je Herkunft), und fragt nach dem Modell. Ein Scan ersetzt nur offene Erkennungen desselben Modells in derselben Datei; importierte, bearbeitete und Erkennungen anderer Modelle bleiben.
+
+**Grafikkarte (NVIDIA):** Einstellungen → Tab "Analyse" → "Auf der Grafikkarte rechnen". Braucht CUDA 13 und cuDNN 9 von NVIDIA (Anleitung im Dialog); AMSEL sucht sie selbst oder nimmt den Ordner aus "Waehlen...". "GPU pruefen" zeigt, worauf gerechnet wird. Fehlt etwas, rechnet AMSEL auf dem Prozessor und nennt den Grund. Gemessen: 30 Minuten Aufnahme rund 5 s statt 26 s.
+
+**Scan im Hintergrund:** Einstellungen → Tab "Analyse". Der Scan rechnet auf dem Prozessor mit halb so vielen Threads und tieferer Prioritaet, der Rechner bleibt fuer anderes bedienbar. Ohne andere Last dauert er bis etwa doppelt so lange. Auf der Grafikkarte ohne Wirkung.
+
+**Mehrkanal-Aufnahmen:** "Mehrkanal-Aufnahmen: alle Kanaele klassifizieren" (Vorgabe: aus) rechnet jeden Kanal einzeln; eine Art gilt als erkannt, wenn sie in der eingestellten Anzahl Kanaele vorkommt. Gestoerte Kanaele werden ausgelassen. Dauert etwa so viel laenger, wie Kanaele vorhanden sind.
+
+### Stapelverarbeitung
+Menue "Analyse" → "Stapelverarbeitung...": PIROL-Sessions, Aufnahmen und Sitta-Aufnahmen in einem Durchgang scannen (Sitta-Tabellen werden eingelesen). Je Eintrag entsteht ein Projekt und eine Tabelle `<Name>.amsel.selections.txt` neben der Aufnahme. Die naechste Datei wird schon gelesen, waehrend die aktuelle rechnet. Die Liste zeigt Datum und Dauer je Eintrag.
+
+### Artenuebersicht (viele Projekte)
+Menue "Analyse" → "Artenuebersicht (viele Projekte)...": alle Arten aus mehreren Projekten, je Art bestaetigen oder verwerfen, nach Tag, Geraet und Ort. CSV-Export und Karte.
+
+### Modellvergleich
+Menue "Ansicht" → "Modellvergleich": stellt die Ergebnisse verschiedener Modelle (z. B. BirdNET und Perch) je Stelle nebeneinander, mit Artenuebersicht, CSV, Sonogramm und Karte nach Quelle.
+
+### Karte
+Menue "Ansicht" → "Karte" (eigenes Fenster): OpenStreetMap, swisstopo Landeskarte oder Luftbild, Weg aus `track.gpx`, Erkennungen nach Status. Klick auf eine Erkennung springt ins Sonogramm, Leertaste spielt ab. Kacheln werden unter `Dokumente\AMSEL\kartencache` zwischengespeichert.
+
 ### Einzelsegment-Analyse
 1. Annotation auswaehlen
 2. Klassifikations-Button klicken
@@ -294,14 +337,16 @@ AMSEL uebernimmt dabei:
 - **Zuordnung:** Jede Erkennung kommt in die Datei, in der sie liegt. Zeilen von Dateien, die nicht geladen sind, werden ausgelassen; die Statuszeile nennt die Anzahl
 - **Verifikation aus dem Feld:** bestaetigt, unsicher und abgelehnt erscheinen als Status der Annotation. Abgelehnte Erkennungen werden importiert und als abgelehnt markiert, nicht verworfen
 - **Korrigierte Art:** wird als bestaetigte Art eingetragen, die urspruenglich erkannte als abgelehnt. PIROL schreibt die Korrektur als freien Text (meist den Landesnamen); findet AMSEL dazu keine Art, bleibt der Text als Label stehen
-- **Sprach-Memos:** Der Pfad der Memo-Datei steht in der Notiz der Annotation. Ein Session-Memo erscheint als Markierung "Memo". Abspielen in AMSEL ist noch nicht moeglich
+- **Sprach-Memos:** Der Pfad der Memo-Datei steht in der Notiz der Annotation. Ein Session-Memo erscheint als Markierung "Memo". Der Knopf mit dem Sprecher-Symbol in der Annotationsliste spielt das Memo ab
 - **Aufnahme-Metadaten:** Datum, Startzeit und Position jeder Datei werden aus der Tabelle gesetzt; bereits eingetragenes Datum und Uhrzeit bleiben
 - **Zusatzangaben** (Uhrzeit, Position je Erkennung, Fensterzahl, Zweitmodell, Session-Bemerkung): bleiben an der Annotation erhalten, stehen in der Annotationsliste und im Raven-Export
 
 - **Stueckzahl, Atlascode und Bemerkung** (Tabellen ab PIROL 0.1.5): Die Bemerkung steht in der Notiz der Annotation, Stueckzahl und Atlascode in der Annotationsliste und im Raven-Export
 - **Von Hand eingetragene Beobachtungen:** erscheinen als bestaetigte Art ohne Konfidenz, mit dem Vermerk "Manueller Eintrag in PIROL". Ohne Stelle in der Aufnahme liegen sie bei Sekunde 0 mit Laenge 0
 
-Die weiteren Kandidaten je Erkennung und die GPS-Genauigkeit stehen nur in `detections.jsonl`; diese Datei liest AMSEL noch nicht.
+- **Weitere Kandidaten und GPS-Genauigkeit:** Liegt `detections.jsonl` in der Session, uebernimmt AMSEL daraus die weiteren Kandidaten je Erkennung (unterhalb der Konfidenz der Erkennung) und die GPS-Genauigkeit ("± N m" in der Annotationsliste)
+
+**Ganze Session laden:** Ueber "Oeffnen / Importieren..." den Session-Ordner oder das ZIP waehlen: AMSEL laedt Aufnahmen, Tabelle und `track.gpx` in einem Schritt. Hat die Session Rescan-Varianten (`recording.rescan-<id>.selections.txt`), fragt AMSEL, welche Tabelle geladen wird. Vorgeschlagen ist das Original; fehlt es, die neueste vollstaendige Variante.
 
 Wissenschaftliche Namen, die sich zwischen Modellversionen geaendert haben, erkennt AMSEL ueber eine Alias-Liste in beiden Schreibweisen.
 
@@ -439,6 +484,7 @@ Einstellungen oeffnen: Zahnrad-Symbol in der Toolbar.
 - Konfidenz-Schwelle
 - Spektrogramm-Parameter: FFT-Fenstergroesse, Hop-Groesse, Mel-Bins
 - Min./Max. Frequenz fuer Analyse
+- Grafikkarte, Scan im Hintergrund, Mehrkanal-Aufnahmen (Kapitel 9)
 
 ### Tab: Datenbank
 - Referenz-Bibliothek Pfad
@@ -469,6 +515,7 @@ Einstellungen oeffnen: Zahnrad-Symbol in der Toolbar.
 | `~/Documents/AMSEL/models/` | ONNX-Modelle, Labels, Python-Skripte |
 | `~/Documents/AMSEL/references/` | Xeno-Canto Referenz-Sonogramme |
 | `~/Documents/AMSEL/species/` | species_master.json, region_sets.json |
+| `~/Documents/AMSEL/kartencache/` | Zwischengespeicherte Kartenkacheln |
 | `~/Documents/AMSEL/perf.log` | Laufzeiten der Scans (wird ab 1 MB neu begonnen) |
 | `*.amsel.json` | Projektdatei (frei waehlbarer Speicherort) |
 | `*.amsel.json.bak` | Sicherungskopie des vorherigen Projektstands |
@@ -503,6 +550,7 @@ Einstellungen oeffnen: Zahnrad-Symbol in der Toolbar.
 ### Programm reagiert langsam
 → Zoomen Sie nicht zu weit hinein (max. ~30 Sekunden Ausschnitt empfohlen)
 → Filter-Kette: weniger aktive Filter = schneller
+→ Bremst ein Scan andere Programme: "Scan im Hintergrund" einschalten (Kapitel 9)
 
 ---
 

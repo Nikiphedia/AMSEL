@@ -2,9 +2,21 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
-## [Unveroeffentlicht]
+## [0.0.11] — 2026-11-30
 
 ### Neue Funktionen
+- **Signal-Ansicht:** Oszilloskop (Zoom bis zum Sample, Cursor A/B, Huellkurve, Pulserkennung mit Statistik, Bandpass ohne Zeitversatz, Wiedergabelinie) und Welch-Spektrum (FFT 256-65536, sechs Fenster, Spitze, -3/-10 dB Band, Quartile); Kopieren und CSV
+- **Rechnen auf der Grafikkarte** (NVIDIA, CUDA 13 und cuDNN 9 vom Nutzer installiert): 30 Minuten Aufnahme rund 5 s statt 26 s; Rueckfall auf den Prozessor mit Grund
+- **Scan im Hintergrund:** halbe Threads und tiefere Prioritaet, der Rechner bleibt bedienbar
+- **Mehrkanal-Scan** als Option: jeder Kanal einzeln, Art erkannt ab N Kanaelen
+- **Stapelverarbeitung:** PIROL-Sessions, Aufnahmen und Sitta-Aufnahmen in einem Durchgang; naechste Datei wird vorausgelesen
+- **Artenuebersicht ueber viele Projekte** mit Bestaetigen/Verwerfen je Art, CSV und Karte
+- **Modellvergleich** als Ansicht: Ergebnisse mehrerer Modelle je Stelle
+- **Karte** (OpenStreetMap, swisstopo, Luftbild) mit Weg aus `track.gpx` und Erkennungen
+- **Scan-Nachfrage mit Modellwahl:** ein Scan ersetzt nur offene Erkennungen desselben Modells in derselben Datei
+- **Menueleiste** statt Symbolleiste
+- **PIROL-Session vollstaendig:** weitere Kandidaten und GPS-Genauigkeit aus `detections.jsonl`, Wahl der Rescan-Variante, Sprach-Memos abspielen, `track.gpx` setzt die Position
+- Alle Datei-Dialoge (auch Einrichtung, Neues Projekt, Modelle, Referenz-Editor) sind die Dialoge von Windows mit Adresszeile
 - **Import-Dialog mit Pfadeingabe:** Pfad einer Datei oder eines Ordners eintippen oder einfuegen wie im Explorer; der Dialog zeigt vor dem Laden, was erkannt wurde
 - **Import in Modulen:** Audiodatei, Ordner mit Aufnahmen und Tabellen, PIROL-Session (Ordner oder ZIP), AMSEL-Projekt, Raven-Tabelle, GPX, Sonogramm-Bild. Ordner, ZIP, Tabellen und Projekte lassen sich auch ins Fenster ziehen
 - **Lautstaerke:** Regler "Abspiel-Lautstaerke" (0 bis +40 dB) in der Leiste des Lautstaerke-Modus: wirkt sofort und nur beim Abspielen, nicht auf Sonogramm, Export und Projekt. Die Kurve im Sonogramm ist die Lautstaerke fuer den Export (0 bis -60 dB, vorher -60 bis +6 dB) und wird beim Abspielen nicht mehr angewendet. dB-Skala im Sonogramm und Wert am gewaehlten Punkt; "Kurve loeschen" und "Kurve aus". Aeltere Projekte: Punkte ueber 0 dB werden auf 0 dB begrenzt
@@ -14,7 +26,14 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 - Raven-Import liest die Spalten `Status` und `Notes` auch aus AMSEL-eigenen Tabellen
 - Artnamen: alte und aktuelle wissenschaftliche Namen derselben Art werden ueber eine Alias-Liste gefunden
 
+### Schneller
+- Audio-Decoder: Import aus dem Cache 3.5 s statt 7-11.5 s
+- Umtakten von 384 kHz: 1.9 s statt 8.4 s
+
 ### Fehlerbehebungen
+- GPX: Aufnahmezeit ist Ortszeit; die Zuordnung lag vorher eine Stunde daneben
+- Stapel: Uhrzeit in der doppelten Stunde der Zeitumstellung eindeutig
+- Speichern-Dialog: ohne Endung eingegebener Name ueberschrieb eine vorhandene Datei ohne Rueckfrage
 - Lautstaerke-Kurve: nach dem Loeschen eines Punkts blieben Bild und Wiedergabe auf dem alten Stand
 - Nach einem Scan haben alle Annotationen des Scans Messwerte, nicht nur jene in der sichtbaren Zoom-Ansicht. Die Werte werden nach dem Scan im Hintergrund fuer alle gleich gerechnet (mit Kontext fuer den Rauschpegel); bis dahin stehen vorlaeufige Werte aus der Zoom-Ansicht
 

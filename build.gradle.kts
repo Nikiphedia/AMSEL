@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "ch.etasystems.amsel"
-version = "0.0.10"
+version = "0.0.11"
 
 dependencies {
     // Compose Desktop
@@ -70,7 +70,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "AMSEL"
-            packageVersion = "0.0.10"
+            packageVersion = "0.0.11"
             description = "Sonogramm-Vergleichstool für Vögel und Fledermäuse"
             vendor = "ETA Systems"
             // Vorschlag von "gradlew suggestRuntimeModules": JLargeArrays und Coroutines nutzen
