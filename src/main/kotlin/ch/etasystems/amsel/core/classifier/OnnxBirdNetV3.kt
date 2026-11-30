@@ -77,7 +77,7 @@ class OnnxBirdNetV3(
          * Dateinamen, die Labels aus "<Name>_labels.csv" (bei BirdNET ersatzweise die bekannten Namen).
          * @return null wenn die Datei fehlt oder keine ONNX-Datei ist
          */
-        fun fuerDatei(dateiname: String, ordner: File = defaultModelsDir()): OnnxBirdNetV3? {
+        fun fuerDatei(dateiname: String, ordner: File = defaultModelsDir(), inferenzWunsch: InferenzWunsch? = null): OnnxBirdNetV3? {
             val datei = File(ordner, dateiname)
             if (!datei.isFile || datei.extension.lowercase() != "onnx") return null
             val adapter = ModellAdapterTabelle.fuerDatei(dateiname)
@@ -86,7 +86,7 @@ class OnnxBirdNetV3(
                 eigeneLabels.exists() || adapter !== ModellAdapterTabelle.BIRDNET_V3 -> eigeneLabels.absolutePath
                 else -> null  // BirdNET: bekannte Label-Dateien suchen
             }
-            return OnnxBirdNetV3(datei.absolutePath, labels, adapter)
+            return OnnxBirdNetV3(datei.absolutePath, labels, adapter, inferenzWunsch)
         }
 
         /**
@@ -138,6 +138,8 @@ class OnnxBirdNetV3(
     private var sessionFailed = false
     /** Session rechnet mit CUDA (dann mehrere Fenster je run()) */
     @Volatile private var aufGpu = false
+    /** GPU-Session mit der DFT als Matrix: dann braucht es kaum CPU-Threads (siehe [OnnxDftUmbau]) */
+    @Volatile private var dftAufGpu = false
     private var ladeFehler: String? = null
     private var labels = ModellLabels(emptyList(), emptyList(), BooleanArray(0))
 
@@ -229,10 +231,12 @@ class OnnxBirdNetV3(
             // Auf der GPU mehrere Fenster je run() (gemessen: Stapel 16 ~4x schneller als einzeln),
             // auf der CPU einzeln wie bisher (Stapel brachte dort nichts, siehe Messung B3)
             val stapel = if (aufGpu && predictionOutput != null) GPU_STAPEL else 1
+            // Rechnet die DFT auf der GPU, reichen 4 Laeufe (gemessen gleich schnell wie 11): weniger CPU-Last
+            val dispatcher = if (aufGpu && dftAufGpu) AmselDispatchers.InferenceGpu else AmselDispatchers.Inference
             val inferenzStart = System.nanoTime()
             val allResults = coroutineScope {
                 activeRanges.chunked(stapel).map { gruppe ->
-                    async(AmselDispatchers.Inference) {
+                    async(dispatcher) {
                         val chunks = gruppe.map { (_, range) ->
                             val chunk = FloatArray(chunkSamples)
                             val copyLen = range.last - range.first + 1
@@ -504,7 +508,16 @@ class OnnxBirdNetV3(
                 return null
             }
             try {
-                env.createSession(modelFile.absolutePath, opts)
+                // Fassung mit der DFT als Matrix (laeuft dann ganz auf der GPU); ohne passendes Muster das Original
+                val gpuDatei = OnnxDftUmbau.gpuFassung(modelFile)
+                try {
+                    env.createSession((gpuDatei ?: modelFile).absolutePath, opts).also { dftAufGpu = gpuDatei != null }
+                } catch (e: Exception) {
+                    if (gpuDatei == null) throw e
+                    logger.warn("GPU-Fassung nicht ladbar, nehme das Original: {}", e.message)
+                    dftAufGpu = false
+                    env.createSession(modelFile.absolutePath, opts)
+                }
             } catch (e: Exception) {
                 GpuInferenz.setzeZustand("CPU (Modell laesst sich mit CUDA nicht laden: ${e.message})")
                 logger.warn("Modell mit CUDA nicht ladbar, rechne auf der CPU", e)
@@ -518,7 +531,7 @@ class OnnxBirdNetV3(
             OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(GPU_STAPEL * fenster)), longArrayOf(GPU_STAPEL.toLong(), fenster.toLong())).use { t ->
                 session.run(mapOf(session.inputNames.first() to t)).close()
             }
-            GpuInferenz.setzeZustand("GPU (CUDA)")
+            GpuInferenz.setzeZustand(if (dftAufGpu) "GPU (CUDA, Spektrogramm im Modell ebenfalls auf der GPU)" else "GPU (CUDA)")
             logger.info("{} rechnet auf der GPU (CUDA), Proberechnung {} ms", adapter.name, (System.nanoTime() - start) / 1_000_000)
             session
         } catch (e: Exception) {
@@ -571,6 +584,7 @@ class OnnxBirdNetV3(
             ortSession?.close()
             ortSession = null
             aufGpu = false
+            dftAufGpu = false
         } catch (e: Exception) {
             logger.error("Fehler beim Schliessen der ONNX-Session", e)
         }

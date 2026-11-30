@@ -27,7 +27,9 @@ data class StapelEintrag(
     val art: StapelArt,
     val sittaTabellen: List<File> = emptyList(),
     val zeitpunkt: LocalDateTime? = null,
-    val zeitAusDateidatum: Boolean = false
+    val zeitAusDateidatum: Boolean = false,
+    /** UTC-Versatz zu [zeitpunkt], wenn bekannt (Sitta, PIROL): unterscheidet die doppelte Stunde bei der Zeitumstellung */
+    val zeitVersatz: ZoneOffset? = null
 )
 
 /**
@@ -70,19 +72,39 @@ object StapelSuche {
     private val SITTA_ZEIT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
 
     /** `startedAt` aus session.json (ISO 8601 mit Offset, Ortszeit der Aufnahme). */
-    internal fun sessionBeginn(sessionText: String): LocalDateTime? = try {
+    internal fun sessionZeit(sessionText: String): OffsetDateTime? = try {
         json.parseToJsonElement(sessionText).jsonObject["startedAt"]?.jsonPrimitive?.content
-            ?.let { OffsetDateTime.parse(it).toLocalDateTime() }
+            ?.let { OffsetDateTime.parse(it) }
     } catch (_: Exception) { null }
+
+    internal fun sessionBeginn(sessionText: String): LocalDateTime? = sessionZeit(sessionText)?.toLocalDateTime()
 
     /** Sitta-Name `<JJJJMMTT>T<hhmmss>Z-...`: UTC, umgerechnet in [zone]. */
-    internal fun sittaBeginn(name: String, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime? = try {
-        LocalDateTime.parse(name.take(15), SITTA_ZEIT).atOffset(ZoneOffset.UTC).atZoneSameInstant(zone).toLocalDateTime()
+    internal fun sittaZeit(name: String, zone: ZoneId = ZoneId.systemDefault()): java.time.ZonedDateTime? = try {
+        LocalDateTime.parse(name.take(15), SITTA_ZEIT).atOffset(ZoneOffset.UTC).atZoneSameInstant(zone)
     } catch (_: Exception) { null }
 
-    private fun zipSessionBeginn(zip: File): LocalDateTime? = try {
-        ZipFile(zip).use { z -> z.getEntry("session.json")?.let { e -> sessionBeginn(z.getInputStream(e).bufferedReader().use { it.readText() }) } }
+    internal fun sittaBeginn(name: String, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime? = sittaZeit(name, zone)?.toLocalDateTime()
+
+    private fun zipSessionZeit(zip: File): OffsetDateTime? = try {
+        ZipFile(zip).use { z -> z.getEntry("session.json")?.let { e -> sessionZeit(z.getInputStream(e).bufferedReader().use { it.readText() }) } }
     } catch (_: Exception) { null }
+
+    private val ANZEIGE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+
+    /**
+     * Zeit fuer die Stapel-Liste. Faellt die Ortszeit in die doppelte Stunde der Zeitumstellung
+     * (Herbst: 02:00-03:00 zweimal), wird der UTC-Versatz angehaengt, z.B. "25.10.2026 02:30 (UTC+2)".
+     */
+    fun zeitText(e: StapelEintrag, zone: ZoneId = ZoneId.systemDefault()): String {
+        val z = e.zeitpunkt ?: return ""
+        val text = z.format(ANZEIGE)
+        val versatz = e.zeitVersatz ?: return text
+        if (zone.rules.getValidOffsets(z).size < 2) return text
+        val stunden = versatz.totalSeconds / 3600
+        val minuten = Math.abs(versatz.totalSeconds / 60 % 60)
+        return "$text (UTC${if (stunden >= 0) "+" else ""}$stunden${if (minuten != 0) ":%02d".format(minuten) else ""})"
+    }
 
     private fun dateidatum(f: File): LocalDateTime? =
         f.lastModified().takeIf { it > 0 }?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
@@ -92,8 +114,9 @@ object StapelSuche {
         fun ordner(o: File) {
             val session = File(o, "session.json")
             if (session.isFile) {
-                val beginn = try { sessionBeginn(session.readText()) } catch (_: Exception) { null }
-                ergebnis += StapelEintrag(o, StapelArt.PIROL_SESSION, zeitpunkt = beginn ?: dateidatum(session), zeitAusDateidatum = beginn == null)
+                val beginn = try { sessionZeit(session.readText()) } catch (_: Exception) { null }
+                ergebnis += StapelEintrag(o, StapelArt.PIROL_SESSION, zeitpunkt = beginn?.toLocalDateTime() ?: dateidatum(session),
+                    zeitAusDateidatum = beginn == null, zeitVersatz = beginn?.offset)
                 return
             }
             val inhalt = o.listFiles()?.sortedBy { it.name.lowercase() }.orEmpty()
@@ -102,12 +125,14 @@ object StapelSuche {
                 when {
                     f.extension.lowercase() in AUDIO_ENDUNGEN ->
                         ergebnis += if (istSittaAufnahme(f)) {
-                            val beginn = sittaBeginn(f.name)
-                            StapelEintrag(f, StapelArt.SITTA_AUFNAHME, sittaTabellen, beginn ?: dateidatum(f), beginn == null)
+                            val beginn = sittaZeit(f.name)
+                            StapelEintrag(f, StapelArt.SITTA_AUFNAHME, sittaTabellen, beginn?.toLocalDateTime() ?: dateidatum(f),
+                                beginn == null, beginn?.offset)
                         } else StapelEintrag(f, StapelArt.AUFNAHME, zeitpunkt = dateidatum(f), zeitAusDateidatum = true)
                     istPirolZip(f) && !File(File(o, f.nameWithoutExtension), "session.json").isFile -> {
-                        val beginn = zipSessionBeginn(f)
-                        ergebnis += StapelEintrag(f, StapelArt.PIROL_SESSION, zeitpunkt = beginn ?: dateidatum(f), zeitAusDateidatum = beginn == null)
+                        val beginn = zipSessionZeit(f)
+                        ergebnis += StapelEintrag(f, StapelArt.PIROL_SESSION, zeitpunkt = beginn?.toLocalDateTime() ?: dateidatum(f),
+                            zeitAusDateidatum = beginn == null, zeitVersatz = beginn?.offset)
                     }
                 }
             }

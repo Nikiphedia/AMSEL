@@ -35,14 +35,37 @@ object AudioResampler {
     fun resample(samples: FloatArray, fromRate: Int, toRate: Int, uebergangUmNyquist: Boolean = false): FloatArray {
         if (fromRate == toRate) return samples.copyOf()
 
+        val nyquistTief = min(fromRate, toRate) / 2.0
+        val uebergangHz = UEBERGANG_ANTEIL * nyquistTief
+        val grenzHz = if (uebergangUmNyquist) nyquistTief else nyquistTief - uebergangHz / 2.0
+
+        // Starkes Heruntertakten (z.B. 384 kHz -> 32 kHz): die Filterlaenge waechst mit der Eingangsrate
+        // (gemessen 8.4 s je 30 min bei 384 kHz). Darum zuerst grob auf die doppelte Zielrate mit einem
+        // kurzen Filter, das nur das spaetere Durchlass- und Uebergangsband schuetzt (alles, was dabei
+        // zwischen Ziel- und Zwischen-Nyquist faltet, sperrt die zweite Stufe), dann wie gewohnt.
+        val zwischenRate = 2 * toRate
+        if (fromRate > ZWEISTUFIG_AB * toRate) {
+            val schutzBis = grenzHz + uebergangHz / 2.0          // Ende des Uebergangsbands der zweiten Stufe
+            val uebergang1 = zwischenRate - 2.0 * schutzBis       // Sperrbereich ab zwischenRate - schutzBis
+            val zwischen = umtakten(samples, fromRate, zwischenRate, zwischenRate / 2.0, uebergang1)
+            return umtakten(zwischen, zwischenRate, toRate, grenzHz, uebergangHz)
+        }
+        return umtakten(samples, fromRate, toRate, grenzHz, uebergangHz)
+    }
+
+    /** Ab diesem Verhaeltnis zweistufig (192 kHz und hoeher bei 32 kHz Ziel). */
+    private const val ZWEISTUFIG_AB = 3
+
+    /**
+     * Eine Stufe: Tiefpass mit Mitte des Uebergangsbands bei [grenzHz] und Breite [uebergangHz]
+     * (bezogen auf die Eingangsrate), dann umtakten.
+     */
+    private fun umtakten(samples: FloatArray, fromRate: Int, toRate: Int, grenzHz: Double, uebergangHz: Double): FloatArray {
         val outputLength = (samples.size.toLong() * toRate / fromRate).toInt()
         val output = FloatArray(outputLength)
         if (outputLength == 0) return output
 
         // --- Filterentwurf (alle Groessen bezogen auf die Eingangsrate) ---
-        val nyquistTief = min(fromRate, toRate) / 2.0
-        val uebergangHz = UEBERGANG_ANTEIL * nyquistTief
-        val grenzHz = if (uebergangUmNyquist) nyquistTief else nyquistTief - uebergangHz / 2.0
         val deltaOmega = 2.0 * PI * uebergangHz / fromRate
         val halb = ceil((SPERRDAEMPFUNG_DB - 8.0) / (2.285 * deltaOmega) / 2.0).toInt()
         val beta = 0.1102 * (SPERRDAEMPFUNG_DB - 8.7)

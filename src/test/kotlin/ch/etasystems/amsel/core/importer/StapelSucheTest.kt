@@ -61,6 +61,20 @@ class StapelSucheTest {
     }
 
     @Test
+    fun `doppelte Stunde der Zeitumstellung zeigt den UTC-Versatz`() {
+        val zone = ZoneId.of("Europe/Zurich")
+        // 25.10.2026: 00:30Z = 02:30 MESZ, 01:30Z = 02:30 MEZ
+        fun eintrag(name: String) = StapelSuche.sittaZeit(name, zone)!!.let {
+            StapelEintrag(File(name), StapelArt.SITTA_AUFNAHME, zeitpunkt = it.toLocalDateTime(), zeitVersatz = it.offset)
+        }
+        assertEquals("25.10.2026 02:30 (UTC+2)", StapelSuche.zeitText(eintrag("20261025T003000Z-401005.wav"), zone))
+        assertEquals("25.10.2026 02:30 (UTC+1)", StapelSuche.zeitText(eintrag("20261025T013000Z-401005.wav"), zone))
+        // ausserhalb der doppelten Stunde ohne Zusatz
+        assertEquals("25.10.2026 04:00", StapelSuche.zeitText(eintrag("20261025T030000Z-401005.wav"), zone))
+        assertEquals("", StapelSuche.zeitText(StapelEintrag(File("x.wav"), StapelArt.AUFNAHME), zone))
+    }
+
+    @Test
     fun `Beginn aus session json und Sitta-Name`() {
         // startedAt traegt die Ortszeit mit Offset: diese Uhrzeit gilt
         assertEquals(

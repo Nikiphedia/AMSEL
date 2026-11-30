@@ -15,7 +15,7 @@ import ch.etasystems.amsel.ui.compare.PlaybackMode
 
 /**
  * Menueleiste statt Icon-Leiste: Datei, Bearbeiten, Ansicht, Wiedergabe, Analyse, Extras.
- * Rechts daneben die Panel-Reiter (Bearbeitung, Darstellung, Lautstaerke), der Knopf
+ * Rechts daneben die Panel-Reiter (Bearbeitung, Darstellung, Lautstaerke, Signal), der Knopf
  * "Markieren" bei einer Auswahl, die Abspielposition und die aktiven Modi als Text.
  * Die Parameter sind dieselben wie bei der frueheren Icon-Leiste.
  */
@@ -234,6 +234,13 @@ fun SonogramToolbar(
                     gewaehlt = volumeActive, aktiv = volumeActive,
                     onClick = { onTabSelected(2) },  // togglet volumeEnvelopeActive
                     onDoppelklick = onBypassVolume
+                )
+                // Oszilloskop und Spektrum der Auswahl (bzw. Markierung oder Ansicht)
+                Reiter(
+                    "Signal",
+                    gewaehlt = selectedTab == 3, aktiv = false,
+                    onClick = { onTabSelected(if (selectedTab == 3) -1 else 3) },
+                    onDoppelklick = {}
                 )
             }
 

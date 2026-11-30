@@ -21,6 +21,7 @@ import ch.etasystems.amsel.data.ProjectStore
 import ch.etasystems.amsel.data.RecordingMetadata
 import ch.etasystems.amsel.data.api.XenoCantoRecordingProvider
 import ch.etasystems.amsel.core.spectrogram.SpectrogramData
+import ch.etasystems.amsel.core.spectrogram.MelFilterbank
 import ch.etasystems.amsel.data.SettingsStore
 import ch.etasystems.amsel.data.reference.ReferenceDownloader
 import ch.etasystems.amsel.data.reference.ReferenceLibrary
@@ -957,6 +958,47 @@ class CompareViewModel {
     suspend fun stapelLaden(plan: ch.etasystems.amsel.core.importer.ImportPlan): Boolean {
         withContext(Dispatchers.Main) { closeFile() }
         return importiereSuspend(plan)
+    }
+
+    // ====================================================================
+    // Signal-Tab (Oszilloskop und Spektrum)
+    // ====================================================================
+
+    /**
+     * Zeitbereich fuer den Signal-Tab: die Auswahl im Sonogramm (mit ihrem Frequenzband), sonst die
+     * aktive Markierung, sonst die Ansicht. Frequenzen wie beim Markieren (Mel-Abbildung der Zoom-Ansicht).
+     */
+    fun signalBereich(state: CompareUiState): ch.etasystems.amsel.ui.signal.SignalBereich? {
+        if (state.totalDurationSec <= 0f) return null
+        val sel = state.selection
+        val daten = state.zoomedSpectrogramData
+        if (sel != null && daten != null && state.viewEndSec > state.viewStartSec) {
+            val dauer = state.viewEndSec - state.viewStartSec
+            val melMin = MelFilterbank.hzToMel(daten.fMin); val melMax = MelFilterbank.hzToMel(daten.fMax)
+            val oben = MelFilterbank.melToHz(melMax - sel.top * (melMax - melMin))
+            val unten = MelFilterbank.melToHz(melMax - sel.bottom * (melMax - melMin))
+            return ch.etasystems.amsel.ui.signal.SignalBereich(
+                state.viewStartSec + sel.left * dauer, state.viewStartSec + sel.right * dauer,
+                unten.coerceAtLeast(daten.fMin), oben.coerceAtMost(daten.fMax), "Auswahl"
+            )
+        }
+        state.activeAnnotation?.let { a ->
+            return ch.etasystems.amsel.ui.signal.SignalBereich(a.startTimeSec, a.endTimeSec, a.lowFreqHz, a.highFreqHz, "Markierung ${a.label}")
+        }
+        return ch.etasystems.amsel.ui.signal.SignalBereich(state.viewStartSec, state.viewEndSec, null, null, "Ansicht")
+    }
+
+    /**
+     * Samples fuer den Signal-Tab (geladener Kanal). [mitBearbeitung]: Filter der Bearbeitung anwenden,
+     * wie beim Abhoeren und im Sonogramm.
+     */
+    suspend fun signalSamples(startSec: Float, endSec: Float, mitBearbeitung: Boolean): AudioSegment? = withContext(Dispatchers.IO) {
+        val state = _uiState.value
+        val a = startSec.coerceAtLeast(0f); val b = endSec.coerceAtMost(state.totalDurationSec)
+        if (b <= a) return@withContext null
+        val seg = state.pcmCache?.readRange(a, b) ?: state.audioSegment?.subRangeSec(a, b) ?: return@withContext null
+        if (!mitBearbeitung) return@withContext seg
+        AudioSegment(ch.etasystems.amsel.core.audio.FilteredAudio.apply(AudioSegment(seg.samples.clone(), seg.sampleRate), state.filterConfig, spectrogramManager.maxFreqHz), seg.sampleRate)
     }
 
     // ====================================================================

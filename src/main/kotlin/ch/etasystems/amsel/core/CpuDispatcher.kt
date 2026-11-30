@@ -18,4 +18,9 @@ object AmselDispatchers {
     val Inference = Dispatchers.Default.limitedParallelism(
         (Runtime.getRuntime().availableProcessors() - 1).coerceAtLeast(2)
     )
+    /**
+     * Fuer Inferenz ganz auf der GPU (DFT als Matrix): 4 gleichzeitige run() halten die Karte voll
+     * (gemessen RTX 5060 Ti: 4 und 11 gleich schnell), der Rest der CPU bleibt frei.
+     */
+    val InferenceGpu = Dispatchers.Default.limitedParallelism(4)
 }

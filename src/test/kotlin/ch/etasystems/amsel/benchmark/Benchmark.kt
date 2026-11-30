@@ -190,8 +190,12 @@ fun main(args: Array<String>) {
     }
     val modellName = args.firstOrNull { it.startsWith("--modell=") }?.substringAfter("=")
     val vergleich = args.firstOrNull { it.startsWith("--vergleich=") }?.substringAfter("=")?.let { File(it) }
+    // --gpu oder --gpu=<Ordner mit cuDNN>: GPU statt Einstellung; --cpu: CPU erzwingen
+    val wunsch = args.firstOrNull { it == "--gpu" || it.startsWith("--gpu=") }
+        ?.let { InferenzWunsch(true, it.substringAfter("=", "")) }
+        ?: if ("--cpu" in args) InferenzWunsch(false) else null
     val classifier = if (modellName != null) {
-        val k = OnnxBirdNetV3.fuerDatei(modellName)
+        val k = OnnxBirdNetV3.fuerDatei(modellName, inferenzWunsch = wunsch)
         val grund = if (k == null) "Modelldatei fehlt: $modellName" else k.pruefen()
         if (k == null || grund != null) {
             System.err.println("Modell nicht verwendbar: $grund")
@@ -205,10 +209,6 @@ fun main(args: Array<String>) {
             exitProcess(2)
         }
         println("Modell: ${modell.first.absolutePath}")
-        // --gpu oder --gpu=<Ordner mit cuDNN>: GPU statt Einstellung; --cpu: CPU erzwingen
-        val wunsch = args.firstOrNull { it == "--gpu" || it.startsWith("--gpu=") }
-            ?.let { InferenzWunsch(true, it.substringAfter("=", "")) }
-            ?: if ("--cpu" in args) InferenzWunsch(false) else null
         OnnxBirdNetV3(modell.first.absolutePath, modell.second.absolutePath, inferenzWunsch = wunsch)
     }
     println("Modellart: ${classifier.adapter.art}, ${classifier.speciesCount} Arten")

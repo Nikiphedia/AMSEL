@@ -819,6 +819,32 @@ fun CompareScreen(
                         onClose = { selectedTab = -1 }
                     )
                     // Tab 2 = Lautstaerke → kein separates Panel, Editing direkt in den Canvases
+                    3 -> {
+                        val wiedergabe = viewModel.playbackPositionSec.collectAsState()
+                        ch.etasystems.amsel.ui.signal.SignalPanel(
+                            bereich = viewModel.signalBereich(uiState),
+                            laden = viewModel::signalSamples,
+                            wiedergabeSec = wiedergabe,
+                            onExport = { art, inhalt ->
+                                val audio = uiState.audioFile
+                                val start = lastExportDir ?: savedSettings.resolvedExportDir() ?: audio?.absoluteFile?.parentFile
+                                mitDateidialog {
+                                    val ziel = Dateidialog.speichern(
+                                        titel = if (art == "pulse") "Pulse exportieren" else "Spektrum exportieren",
+                                        vorschlag = File(start, (audio?.nameWithoutExtension ?: "signal") + "_$art.csv"),
+                                        filter = listOf(Dateidialog.Filter("CSV (*.csv)", listOf("csv")))
+                                    )
+                                    if (ziel != null) {
+                                        var datei = ziel.datei
+                                        if (!datei.name.endsWith(".csv", ignoreCase = true)) datei = File(datei.absolutePath + ".csv")
+                                        lastExportDir = datei.parentFile
+                                        datei.writeText(inhalt(), Charsets.UTF_8)
+                                    }
+                                }
+                            },
+                            onClose = { selectedTab = -1 }
+                        )
+                    }
                 }
             }
         }

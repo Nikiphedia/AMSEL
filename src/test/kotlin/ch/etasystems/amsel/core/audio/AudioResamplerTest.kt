@@ -109,6 +109,24 @@ class AudioResamplerTest {
     }
 
     @Test
+    fun `zweistufig bei 384 und 250 kHz - Bandkanten wie einstufig`() {
+        for (rate in listOf(384_000, 250_000)) {
+            // Durchlass bis ~14 kHz, Sperre ab 16 kHz (Vorgabe); um Nyquist: 15 kHz durch, 18 kHz gesperrt
+            val d14 = pegelDb(sinus(14_000.0, rate)) - pegelDb(AudioResampler.resample(sinus(14_000.0, rate), rate, 32_000))
+            assertTrue(abs(d14) <= 1.0, "$rate: 14 kHz um ${"%.2f".format(d14)} dB veraendert")
+            val d17 = pegelDb(sinus(17_000.0, rate)) - pegelDb(AudioResampler.resample(sinus(17_000.0, rate), rate, 32_000))
+            assertTrue(d17 >= 60.0, "$rate: 17 kHz nur ${"%.1f".format(d17)} dB gedaempft")
+            val n15 = pegelDb(sinus(15_000.0, rate)) - pegelDb(AudioResampler.resample(sinus(15_000.0, rate), rate, 32_000, uebergangUmNyquist = true))
+            assertTrue(abs(n15) <= 0.5, "$rate um Nyquist: 15 kHz um ${"%.2f".format(n15)} dB veraendert")
+            val n18 = pegelDb(sinus(18_000.0, rate)) - pegelDb(AudioResampler.resample(sinus(18_000.0, rate), rate, 32_000, uebergangUmNyquist = true))
+            assertTrue(n18 >= 60.0, "$rate um Nyquist: 18 kHz nur ${"%.1f".format(n18)} dB gedaempft")
+            // Ausgabelaenge wie beim Verhaeltnis
+            val n = 123_457
+            assertTrue(abs(AudioResampler.resample(FloatArray(n), rate, 32_000).size - (n.toLong() * 32_000 / rate).toInt()) <= 2)
+        }
+    }
+
+    @Test
     fun `1 kHz bleibt bei krummem Verhaeltnis 44100 auf 32000 erhalten`() {
         val eingang = sinus(1_000.0, 44_100)
         val ausgang = AudioResampler.resample(eingang, 44_100, 32_000)

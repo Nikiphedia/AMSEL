@@ -80,7 +80,6 @@ private class Nachfrage(
 private enum class Stand { WARTET, LAEUFT, FERTIG, UEBERSPRUNGEN, FEHLER }
 
 private val DATUM = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
-private val DATUM_ZEIT = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
 
 private class Zeile(val eintrag: StapelEintrag) {
     var stand by mutableStateOf(Stand.WARTET)
@@ -407,13 +406,14 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                         color = if (z.stand == Stand.FEHLER) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.width(24.dp)
                     )
-                    // Datum und Uhrzeit der Aufnahme; grau, wenn nur das Dateidatum bekannt ist
+                    // Datum und Uhrzeit der Aufnahme; grau, wenn nur das Dateidatum bekannt ist.
+                    // In der doppelten Stunde der Zeitumstellung mit UTC-Versatz.
                     Text(
-                        z.eintrag.zeitpunkt?.format(DATUM_ZEIT).orEmpty(),
+                        StapelSuche.zeitText(z.eintrag),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (z.eintrag.zeitAusDateidatum) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                 else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.width(120.dp)
+                        modifier = Modifier.width(170.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
