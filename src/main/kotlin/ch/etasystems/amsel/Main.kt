@@ -32,11 +32,14 @@ fun main() {
     val initialSettings = remember { SettingsStore.load() }
     // Offscreen-Check: Pruefen ob gespeicherte Position auf sichtbarem Monitor liegt
     val safePosition = remember(initialSettings.windowX, initialSettings.windowY) {
-        if (initialSettings.windowX >= 0 && initialSettings.windowY >= 0) {
+        // -1/-1 = nie gespeichert. Negative Werte sind gueltig: Bildschirm links oder oberhalb des
+        // Hauptbildschirms, maximiertes Fenster unter Windows bei -8/-8
+        if (initialSettings.windowX != -1 || initialSettings.windowY != -1) {
             val screenBounds = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .screenDevices.flatMap { it.configurations.map { c -> c.bounds } }
+            // Ein Punkt in der Titelleiste muss sichtbar sein, damit sich das Fenster greifen laesst
             val onScreen = screenBounds.any { bounds ->
-                bounds.contains(initialSettings.windowX, initialSettings.windowY)
+                bounds.contains(initialSettings.windowX + 100, initialSettings.windowY + 15)
             }
             if (onScreen) WindowPosition(initialSettings.windowX.dp, initialSettings.windowY.dp)
             else WindowPosition.PlatformDefault

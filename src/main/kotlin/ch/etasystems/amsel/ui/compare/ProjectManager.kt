@@ -239,25 +239,6 @@ class ProjectManager(
     }
 
     // ====================================================================
-    // Audio-Metadaten
-    // ====================================================================
-
-    /** Aktualisiert die RecordingMetadata einer Audio-Datei im Projekt. */
-    fun updateAudioMetadata(fileId: String, metadata: ch.etasystems.amsel.data.RecordingMetadata) {
-        val pf = _state.value.projectFile ?: return
-        try {
-            val project = ProjectStore.load(pf)
-            val updatedFiles = project.audioFiles.map { ref ->
-                if (ref.id == fileId) ref.copy(recordingMeta = metadata) else ref
-            }
-            ProjectStore.save(project.copy(audioFiles = updatedFiles), pf)
-            markDirty()
-        } catch (e: Exception) {
-            System.err.println("[ProjectManager] Metadaten-Update fehlgeschlagen: ${e.message}")
-        }
-    }
-
-    // ====================================================================
     // Export-State
     // ====================================================================
 

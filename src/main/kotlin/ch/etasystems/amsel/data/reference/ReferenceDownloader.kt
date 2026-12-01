@@ -205,8 +205,8 @@ class ReferenceDownloader(
                 logger.warn("Rescan nach Download fehlgeschlagen: {}", e.message)
             }
 
-            val summary = "Download fertig: $totalDownloaded neu, $totalSkipped uebersprungen, $totalErrors fehlgeschlagen" +
-                if (totalCsvRepaired > 0) ", $totalCsvRepaired CSV-Eintraege ergaenzt" else ""
+            val summary = "Download fertig: $totalDownloaded neu, $totalSkipped übersprungen, $totalErrors fehlgeschlagen" +
+                if (totalCsvRepaired > 0) ", $totalCsvRepaired CSV-Einträge ergänzt" else ""
             logger.info(summary)
 
             _progress.value = _progress.value.copy(

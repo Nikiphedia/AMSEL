@@ -1,5 +1,6 @@
 package ch.etasystems.amsel.ui.sonogram
 
+import ch.etasystems.amsel.ui.layout.textEingabe
 import androidx.compose.animation.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -257,7 +258,7 @@ fun FilterPanel(
                         value = savePresetName,
                         onValueChange = { savePresetName = it },
                         placeholder = { Text("Preset-Name", style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.weight(1f).height(36.dp),
+                        modifier = Modifier.weight(1f).height(36.dp).textEingabe(),
                         textStyle = MaterialTheme.typography.labelSmall,
                         singleLine = true
                     )

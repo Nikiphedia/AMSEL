@@ -607,11 +607,15 @@ class CompareViewModel {
      */
     private val fehlendeAudioIds = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    /** Aufnahme-Metadaten: in die Projektdatei oder, ohne sie, bis zum naechsten Speichern im Speicher. */
+    private val aufnahmeMeta = AufnahmeMetaSpeicher()
+
     fun closeFile() {
         playbackManager.reset()
         // Offenes Projekt speichern bevor wir schliessen
         autoSaveProject()
         fehlendeAudioIds.clear()
+        aufnahmeMeta.leeren()
         // lastProjectPath leeren
         projectManager.clearLastProjectPath()
         // Audio-State aufraumen (inkl. PCM-Cache)
@@ -642,6 +646,9 @@ class CompareViewModel {
         if (loadedFiles.isEmpty()) return
 
         val settings = SettingsStore.load()
+        // Lesen und Schreiben als ein Schritt: sonst ueberschreibt dieser Autosave eine Metadaten-Aenderung,
+        // die zwischen Lesen und Schreiben gespeichert wurde
+        synchronized(ProjectStore) {
         // Bestehende Projektdatei lesen, damit recordingMeta und Projekt-Metadaten nicht verloren gehen
         val vorhanden = try {
             (vorlage ?: proj.projectFile).takeIf { it.isFile }?.let { ProjectStore.load(it) }
@@ -655,7 +662,7 @@ class CompareViewModel {
                 sampleRate = fileState.sampleRate,
                 sliceLengthMin = settings.sliceLengthMin,
                 sliceOverlapSec = settings.sliceOverlapSec,
-                recordingMeta = existingMeta[fileId]?.recordingMeta,
+                recordingMeta = aufnahmeMeta.ausstehend(fileId) ?: existingMeta[fileId]?.recordingMeta,
                 geladenerKanal = when {
                     fileState.kanaele <= 1 -> null
                     fileState.kanal >= 1 -> fileState.kanal
@@ -680,6 +687,11 @@ class CompareViewModel {
             normGainDb = state.normGainDb
         )
         projectManager.serializeProject(project)
+        // Geschrieben: ausstehende Metadaten der gespeicherten Dateien stehen jetzt in der Projektdatei
+        if (!projectManager.state.value.projectDirty) {
+            aufnahmeMeta.gespeichert(audioFileRefs)
+        }
+        }
     }
 
     /**
@@ -873,12 +885,10 @@ class CompareViewModel {
 
     /**
      * Fuer die Karte: Anfang (Ortszeit -> Zeitpunkt) und Position jeder Datei aus den
-     * Aufnahme-Metadaten des Projekts. Leer ohne Projekt.
+     * Aufnahme-Metadaten (Projekt und noch nicht gespeicherte).
      */
     suspend fun kartenDateiOrte(): Map<String, ch.etasystems.amsel.core.karte.DateiOrt> = withContext(Dispatchers.IO) {
-        val pf = projectManager.state.value.projectFile ?: return@withContext emptyMap()
-        val projekt = try { ProjectStore.load(pf) } catch (_: Exception) { return@withContext emptyMap() }
-        projekt.audioFiles.associate { ref ->
+        loadAudioReferencesMap().values.associate { ref ->
             val m = ref.recordingMeta
             val start = try {
                 if (m == null || m.date.isBlank() || m.time.isBlank()) null
@@ -1128,10 +1138,7 @@ class CompareViewModel {
         return withContext(Dispatchers.IO) {
             try {
                 val settings = SettingsStore.load()
-                val audioRefMap = try {
-                    projectManager.state.value.projectFile?.let { ProjectStore.load(it) }
-                        ?.audioFiles?.associateBy { it.id } ?: emptyMap()
-                } catch (_: Exception) { emptyMap() }
+                val audioRefMap = loadAudioReferencesMap()
                 val infos = audioManager.state.value.loadedFiles.map { (id, f) ->
                     val meta = audioRefMap[id]?.recordingMeta
                     ch.etasystems.amsel.core.export.ReportExporter.AudioFileInfo(
@@ -1347,8 +1354,7 @@ class CompareViewModel {
 
     /** Setzt Aufnahme-Metadaten fuer eine Audio-Datei und speichert im Projekt. */
     fun setAudioMetadata(fileId: String, metadata: RecordingMetadata) {
-        projectManager.updateAudioMetadata(fileId, metadata)
-        projectManager.markDirty()
+        aendereAufnahmeMeta(mapOf(fileId to { _: RecordingMetadata? -> metadata }))
         autoSaveProject()
     }
 
@@ -1360,15 +1366,7 @@ class CompareViewModel {
         if (metadatenMap.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             try {
-                val proj = projectManager.state.value
-                val pf = proj.projectFile ?: return@launch
-                val project = ProjectStore.load(pf)
-                val updatedFiles = project.audioFiles.map { ref ->
-                    val meta = metadatenMap[ref.id]
-                    if (meta != null) ref.copy(recordingMeta = meta) else ref
-                }
-                ProjectStore.save(project.copy(audioFiles = updatedFiles), pf)
-                projectManager.markDirty()
+                aendereAufnahmeMeta(metadatenMap.mapValues { (_, meta) -> { _: RecordingMetadata? -> meta } })
                 autoSaveProject()
             } catch (e: Exception) {
                 logger.error("Zeitstempel-Kette speichern fehlgeschlagen: ${e.message}")
@@ -1376,12 +1374,25 @@ class CompareViewModel {
         }
     }
 
-    /** Laedt die AudioReferences aus dem Projektfile (fuer UI-Abfragen). */
+    /** Laedt die AudioReferences aus dem Projektfile (fuer UI-Abfragen), mit noch nicht gespeicherten Metadaten. */
     fun loadAudioReferencesMap(): Map<String, AudioReference> {
-        val pf = projectManager.state.value.projectFile ?: return emptyMap()
-        return try {
-            ProjectStore.load(pf).audioFiles.associateBy { it.id }
+        val ausDatei = try {
+            projectManager.state.value.projectFile?.takeIf { it.isFile }
+                ?.let { ProjectStore.load(it).audioFiles.associateBy { r -> r.id } } ?: emptyMap()
         } catch (_: Exception) { emptyMap() }
+        val geladen = audioManager.state.value.loadedFiles
+        return aufnahmeMeta.ueberlagere(ausDatei) { id ->
+            geladen[id]?.let { f ->
+                AudioReference(id = id, originalFileName = f.audioFile.name, durationSec = f.durationSec, sampleRate = f.sampleRate)
+            }
+        }
+    }
+
+    /** Aendert Aufnahme-Metadaten (siehe [AufnahmeMetaSpeicher.aendere]) und markiert das Projekt. */
+    private fun aendereAufnahmeMeta(aenderungen: Map<String, (RecordingMetadata?) -> RecordingMetadata>) {
+        if (aenderungen.isEmpty()) return
+        aufnahmeMeta.aendere(projectManager.state.value.projectFile, aenderungen)
+        projectManager.markDirty()
     }
 
     /**
@@ -1406,18 +1417,8 @@ class CompareViewModel {
                 return
             }
 
-            val pf = projectManager.state.value.projectFile ?: run {
-                _localState.update { it.copy(statusText = "Kein Projekt geladen") }
-                return
-            }
-
             val loadedFiles = audioManager.state.value.loadedFiles
-            val audioRefMap = try {
-                ProjectStore.load(pf).audioFiles.associateBy { it.id }
-            } catch (e: Exception) {
-                _localState.update { it.copy(statusText = "Projektfehler: ${e.message}") }
-                return
-            }
+            val audioRefMap = loadAudioReferencesMap()
 
             var gesetzt = 0
             val metadatenMap = mutableMapOf<String, RecordingMetadata>()
@@ -1440,19 +1441,11 @@ class CompareViewModel {
             }
 
             if (gesetzt > 0) {
-                try {
-                    val project = ProjectStore.load(pf)
-                    val updatedFiles = project.audioFiles.map { ref ->
-                        val meta = metadatenMap[ref.id]
-                        if (meta != null) ref.copy(recordingMeta = meta) else ref
-                    }
-                    ProjectStore.save(project.copy(audioFiles = updatedFiles), pf)
-                    projectManager.markDirty()
-                    autoSaveProject()
-                } catch (e: Exception) {
-                    _localState.update { it.copy(statusText = "Speicherfehler: ${e.message}") }
-                    return
-                }
+                // Nur die Position aendern: Datum und Uhrzeit koennen inzwischen anders sein
+                aendereAufnahmeMeta(metadatenMap.mapValues { (_, neu) ->
+                    { alt: RecordingMetadata? -> AufnahmeMetaSpeicher.nurPosition(alt, neu) }
+                })
+                autoSaveProject()
             }
 
             _localState.update {
@@ -1528,33 +1521,11 @@ class CompareViewModel {
             }
 
             if (ergebnis.metaJeDatei.isNotEmpty()) {
-                val pf = projectManager.state.value.projectFile
-                if (pf != null) {
-                    try {
-                        val project = ProjectStore.load(pf)
-                        val updatedFiles = project.audioFiles.map { ref ->
-                            val neu = ergebnis.metaJeDatei[ref.id]
-                            if (neu != null) {
-                                // Position aus der Tabelle ersetzt die vorhandene; Datum und Uhrzeit
-                                // nur, wo noch nichts eingetragen ist (Handeingabe bleibt)
-                                val existing = ref.recordingMeta ?: RecordingMetadata()
-                                val hatGps = neu.latitude != 0.0 && neu.longitude != 0.0
-                                ref.copy(recordingMeta = existing.copy(
-                                    date = existing.date.ifEmpty { neu.date },
-                                    time = existing.time.ifEmpty { neu.time },
-                                    isPirolFile = existing.isPirolFile || neu.isPirolFile,
-                                    latitude  = if (hatGps) neu.latitude else existing.latitude,
-                                    longitude = if (hatGps) neu.longitude else existing.longitude,
-                                    altitude  = if (hatGps) neu.altitude else existing.altitude
-                                ))
-                            } else ref
-                        }
-                        ProjectStore.save(project.copy(audioFiles = updatedFiles), pf)
-                        projectManager.markDirty()
-                    } catch (_: Exception) {
-                        // GPS-Fehler nicht fatal — Annotationen wurden bereits gespeichert
-                    }
-                }
+                // Ohne Projektdatei (kurze Segmente) bleiben die Metadaten bis zum Speichern im Speicher
+                aendereAufnahmeMeta(ergebnis.metaJeDatei.mapValues { (_, neu) ->
+                    { alt: RecordingMetadata? -> AufnahmeMetaSpeicher.ausTabelle(alt, neu) }
+                })
+                autoSaveProject()
             }
 
             val gpsHinweis = if (ergebnis.gpsMetadata != null) " (GPS gesetzt)" else ""
@@ -2011,10 +1982,7 @@ class CompareViewModel {
             val settings = ch.etasystems.amsel.data.SettingsStore.load()
 
             // RecordingMetadata aus Projektdatei laden
-            val audioRefMap = try {
-                projectManager.state.value.projectFile?.let { ProjectStore.load(it) }
-                    ?.audioFiles?.associateBy { it.id } ?: emptyMap()
-            } catch (_: Exception) { emptyMap() }
+            val audioRefMap = loadAudioReferencesMap()
 
             // Audio-File-Infos zusammenstellen (mit Aufnahmedatum/zeit)
             val audioFileInfos = audioManager.state.value.loadedFiles.map { (id, fileState) ->

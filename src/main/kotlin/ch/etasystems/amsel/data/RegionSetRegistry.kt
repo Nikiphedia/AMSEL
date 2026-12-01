@@ -181,7 +181,7 @@ object RegionSetRegistry {
         id = "all",
         nameDe = "Alle Arten",
         nameEn = "All Species",
-        descriptionDe = "Alle vom Modell unterstuetzten Arten",
+        descriptionDe = "Alle vom Modell unterstützten Arten",
         species = emptySet()
     )
 }

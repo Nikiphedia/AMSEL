@@ -21,6 +21,16 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 - Klick auf eine Markierung nach Zoomen oder Verschieben traf die Zeit der vorigen Ansicht
 - Einstellungen werden atomar gespeichert; eine nicht lesbare settings.json wird als settings.json.defekt gesichert statt still durch Vorgaben ersetzt
 - PIROL-Tabellen: eine Erkennung ohne Konfidenz (erste Episode eines Clusters) lief als manuelle Markierung und fehlte auf der Karte, in der Arten-CSV und im Modellvergleich
+- Tastenkuerzel (Ziffern, Leertaste, L, Pfeile, Entf, CapsLock) loesen beim Tippen in einem Textfeld nicht mehr aus; Strg+S speichert weiterhin
+- PIROL-Import kurzer Segmente ohne Projekt: Datum, Zeit und Position der Aufnahmen bleiben erhalten und kommen beim Speichern ins Projekt (vorher verloren); ebenso Zeitstempel, GPX und Aufnahme-Metadaten
+- Metadaten-Aenderungen und Autosave schreiben die Projektdatei nicht mehr gegeneinander
+- Modellwechsel waehrend einer Bestimmung: das alte Modell wird erst nach dem laufenden Abschnitt geschlossen
+- PDF-Bericht bricht bei Zeichen ausserhalb von Helvetica (z.B. polnische Namen) nicht mehr ab
+- Kein winziger Rest-Abschnitt am Dateiende mehr (auch ohne Ueberlappung)
+- Lautstaerke-Kurve: ein gezogener Punkt bleibt zwischen seinen Nachbarn (vorher wurde danach der falsche Punkt bewegt oder geloescht)
+- Karte: fehlgeschlagene Kacheln werden erneut geladen statt bis zum Neustart leer zu bleiben
+- Fensterposition auf einem Bildschirm links oder oberhalb des Hauptbildschirms wird wiederhergestellt
+- Unbekannte Artensprache in settings.json fuehrt nicht mehr zum Absturz
 
 ## [0.0.11] — 2026-11-30
 

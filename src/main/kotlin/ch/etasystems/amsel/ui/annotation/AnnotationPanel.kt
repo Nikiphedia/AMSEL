@@ -1,5 +1,6 @@
 package ch.etasystems.amsel.ui.annotation
 
+import ch.etasystems.amsel.ui.layout.textEingabe
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -621,6 +622,7 @@ private fun EditableLabel(
         onValueChange = { text = it },
         modifier = modifier
             .focusRequester(focusRequester)
+            .textEingabe()
             .onKeyEvent { event ->
                 when {
                     event.type == KeyEventType.KeyUp && event.key == Key.Enter -> {

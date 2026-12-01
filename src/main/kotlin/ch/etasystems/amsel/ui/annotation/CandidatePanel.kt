@@ -1,5 +1,6 @@
 package ch.etasystems.amsel.ui.annotation
 
+import ch.etasystems.amsel.ui.layout.textEingabe
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -122,7 +123,7 @@ fun CandidatePanel(
                             } else emptyList()
                         },
                         label = { Text("Art suchen") },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().textEingabe()
                             .onKeyEvent { event ->
                                 when {
                                     event.type == KeyEventType.KeyUp && event.key == Key.Escape -> {
@@ -235,7 +236,7 @@ fun CandidatePanel(
                             } else emptyList()
                         },
                         label = { Text("Art eingeben") },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().textEingabe()
                             .onKeyEvent { event ->
                                 when {
                                     event.type == KeyEventType.KeyUp && event.key == Key.Escape -> {
@@ -307,7 +308,7 @@ fun CandidatePanel(
                 onValueChange = { notesText = it },
                 label = { Text("Bemerkung") },
                 placeholder = { Text("z.B. Fehlbestimmung, Umgebung...", style = MaterialTheme.typography.labelSmall) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 80.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 80.dp).textEingabe()
                     .onFocusChanged { focusState ->
                         if (!focusState.isFocused && notesText != annotation.notes) {
                             onUpdateNotes(notesText)

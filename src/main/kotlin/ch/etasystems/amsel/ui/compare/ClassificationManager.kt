@@ -108,12 +108,33 @@ class ClassificationManager(
             val schluessel = "$gewaehlt|gpu=${einstellungen.gpuInferenz}|${einstellungen.gpuBibliothekOrdner}"
             val aktuell = klassifikator
             if (aktuell != null && (schluessel == klassifikatorDatei || _isBackgroundScanning.value)) return aktuell
-            aktuell?.close()
+            if (aktuell != null) schliessenWennFrei(aktuell)
             OnnxBirdNetV3.fuerAuswahl(gewaehlt).also {
                 klassifikator = it
                 klassifikatorDatei = schluessel
             }
         }
+
+    /**
+     * Klassifikatoren, die gerade rechnen. Ein Modellwechsel (oder das Schliessen der App) schliesst
+     * einen solchen erst nach dem letzten Aufruf: sonst liefe ein Scan oder eine Schnell-Bestimmung
+     * auf eine geschlossene ONNX-Session.
+     */
+    private val ausleihe = ch.etasystems.amsel.core.classifier.Ausleihe<OnnxBirdNetV3> { it.close() }
+
+    /** Schliesst [k] sofort, oder nach dem letzten laufenden Aufruf. */
+    private fun schliessenWennFrei(k: OnnxBirdNetV3) = ausleihe.ausmustern(k)
+
+    /** Fuehrt [block] mit dem aktuellen Klassifikator aus; er bleibt bis zum Ende offen. */
+    private inline fun <T> mitKlassifikator(block: (OnnxBirdNetV3) -> T): T {
+        // Holen und Ausleihen unter derselben Sperre: dazwischen darf kein Wechsel ihn schliessen
+        val k = synchronized(klassifikatorSperre) { onnxClassifier.also { ausleihe.ausleihen(it) } }
+        try {
+            return block(k)
+        } finally {
+            ausleihe.zurueckgeben(k)
+        }
+    }
 
     /** Laeuft gerade ein Hintergrund-Scan? */
     private val _isBackgroundScanning = MutableStateFlow(false)
@@ -247,14 +268,16 @@ class ClassificationManager(
                     }
                     if (segment != null) {
                         val results = try {
-                            if (onnxClassifier.isAvailable()) {
-                                onnxClassifier.classify(
-                                    samples = segment.samples,
-                                    sampleRate = segment.sampleRate,
-                                    minConfidence = settings.birdnetMinConf,
-                                    topN = 5
-                                )
-                            } else { null }
+                            mitKlassifikator { k ->
+                                if (k.isAvailable()) {
+                                    k.classify(
+                                        samples = segment.samples,
+                                        sampleRate = segment.sampleRate,
+                                        minConfidence = settings.birdnetMinConf,
+                                        topN = 5
+                                    )
+                                } else { null }
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -820,31 +843,37 @@ class ClassificationManager(
         val vorbereitenMs = PerformanceLog.msSeit(startNano) - lesenMs
         val klassStart = System.nanoTime()
 
-        // ONNX-first: BirdNET V3.0 direkt, Python-Bridge als Fallback
+        // ONNX-first: BirdNET V3.0 direkt, Python-Bridge als Fallback.
+        // Das Modell bleibt fuer diesen Abschnitt fest, auch wenn die Auswahl inzwischen wechselt.
+        var modell: OnnxBirdNetV3? = null
         val rawResults = try {
-            if (onnxClassifier.isAvailable() && kanalSamples != null) {
-                val jeKanal = kanalSamples.map {
-                    onnxClassifier.classify(samples = it, sampleRate = sr, minConfidence = settings.birdnetMinConf, topN = 0)
+            mitKlassifikator { k ->
+                modell = k
+                if (k.isAvailable() && kanalSamples != null) {
+                    val jeKanal = kanalSamples.map {
+                        k.classify(samples = it, sampleRate = sr, minConfidence = settings.birdnetMinConf, topN = 0)
+                    }
+                    ch.etasystems.amsel.core.classifier.KanalZusammenfuehrung.fuehreZusammen(
+                        jeKanal, settings.mehrkanalMindestens, settings.birdnetMinConf
+                    )
+                } else if (k.isAvailable()) {
+                    k.classify(
+                        samples = samples,
+                        sampleRate = sr,
+                        minConfidence = settings.birdnetMinConf,
+                        topN = 0
+                    )
+                } else {
+                    throw IllegalStateException("ONNX nicht verfügbar")
                 }
-                ch.etasystems.amsel.core.classifier.KanalZusammenfuehrung.fuehreZusammen(
-                    jeKanal, settings.mehrkanalMindestens, settings.birdnetMinConf
-                )
-            } else if (onnxClassifier.isAvailable()) {
-                onnxClassifier.classify(
-                    samples = samples,
-                    sampleRate = sr,
-                    minConfidence = settings.birdnetMinConf,
-                    topN = 0
-                )
-            } else {
-                throw IllegalStateException("ONNX nicht verfügbar")
             }
         } catch (e: CancellationException) {
             throw e  // Abbruch durchreichen, kein Fallback
         } catch (e: Exception) {
+            val k = modell ?: onnxClassifier
             // Ein anderes Modell als BirdNET wird nicht still durch BirdNET ersetzt
-            if (onnxClassifier.adapter !== ch.etasystems.amsel.core.classifier.ModellAdapterTabelle.BIRDNET_V3) throw e
-            if (onnxClassifier.isAvailable()) {
+            if (k.adapter !== ch.etasystems.amsel.core.classifier.ModellAdapterTabelle.BIRDNET_V3) throw e
+            if (k.isAvailable()) {
                 logger.warn("ONNX-Klassifikation fehlgeschlagen, Fallback auf Python-Bridge: {}", e.message)
             }
             if (BirdNetBridge.isAvailable()) {
@@ -867,7 +896,7 @@ class ClassificationManager(
 
         val elapsedMs = (System.nanoTime() - startNano) / 1_000_000.0
         val audioDurationSec = endSec - startSec
-        val stats = onnxClassifier.lastClassifyStats
+        val stats = (modell ?: onnxClassifier).lastClassifyStats
         PerformanceLog.summary(
             totalMs = elapsedMs,
             audioDurationSec = audioDurationSec,
@@ -1328,7 +1357,7 @@ class ClassificationManager(
 
     fun dispose() {
         backgroundScanJob?.cancel()
-        synchronized(klassifikatorSperre) { klassifikator?.close(); klassifikator = null }
+        synchronized(klassifikatorSperre) { klassifikator?.let { schliessenWennFrei(it) }; klassifikator = null }
         referenceDownloader.dispose()
         scope.cancel()
         xenoCantoApi.close()

@@ -161,6 +161,31 @@ object ReportExporter {
      * - Zusammenfassung: Dauer, Anzahl Annotationen, Artenliste
      * - Tabelle: Alle Annotationen sortiert nach Zeit
      */
+    /**
+     * Ersetzt Zeichen, die Helvetica (WinAnsi) nicht darstellen kann: erst durch den Grundbuchstaben
+     * (z.B. aus einem polnischen oder tschechischen Namen), sonst durch "?". Sonst bricht showText ab.
+     */
+    internal fun winAnsi(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (zeichen in text) {
+            when {
+                darstellbar(zeichen) -> sb.append(zeichen)
+                else -> {
+                    val grund = java.text.Normalizer.normalize(zeichen.toString(), java.text.Normalizer.Form.NFD)
+                        .filter { !Character.isISOControl(it) && Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+                    sb.append(if (grund.isNotEmpty() && grund.all { darstellbar(it) }) grund else "?")
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    private val pdfSchrift by lazy { PDType1Font(Standard14Fonts.FontName.HELVETICA) }
+
+    private fun darstellbar(zeichen: Char): Boolean = try {
+        pdfSchrift.encode(zeichen.toString()); true
+    } catch (_: Exception) { false }
+
     fun exportPdf(file: File, config: ReportConfig) {
         val filteredAnnotations = config.annotations.filter { !it.rejected }
         val fileInfoMap = config.audioFiles.associateBy { it.fileId }
@@ -188,7 +213,7 @@ object ReportExporter {
             content.setFont(fontBold, headerSize)
             content.beginText()
             content.newLineAtOffset(margin, yPos)
-            content.showText(config.title)
+            content.showText(winAnsi(config.title))
             content.endText()
             yPos -= lineHeight * 2
 
@@ -211,7 +236,7 @@ object ReportExporter {
             for (line in headerLines) {
                 content.beginText()
                 content.newLineAtOffset(margin, yPos)
-                content.showText(line)
+                content.showText(winAnsi(line))
                 content.endText()
                 yPos -= lineHeight
             }
@@ -227,21 +252,21 @@ object ReportExporter {
             content.setFont(fontBold, 11f)
             content.beginText()
             content.newLineAtOffset(margin, yPos)
-            content.showText("Zusammenfassung")
+            content.showText(winAnsi("Zusammenfassung"))
             content.endText()
             yPos -= lineHeight * 1.5f
 
             content.setFont(fontRegular, fontSize)
             content.beginText()
             content.newLineAtOffset(margin, yPos)
-            content.showText("${sortedAnns.size} Annotationen, ${speciesList.size} Arten")
+            content.showText(winAnsi("${sortedAnns.size} Annotationen, ${speciesList.size} Arten"))
             content.endText()
             yPos -= lineHeight
 
             if (speciesList.isNotEmpty()) {
                 content.beginText()
                 content.newLineAtOffset(margin, yPos)
-                content.showText("Arten: ${speciesList.joinToString(", ")}")
+                content.showText(winAnsi("Arten: ${speciesList.joinToString(", ")}"))
                 content.endText()
                 yPos -= lineHeight
             }
@@ -251,7 +276,7 @@ object ReportExporter {
             content.setFont(fontBold, 11f)
             content.beginText()
             content.newLineAtOffset(margin, yPos)
-            content.showText("Detektionen")
+            content.showText(winAnsi("Detektionen"))
             content.endText()
             yPos -= lineHeight * 1.5f
 
@@ -272,7 +297,7 @@ object ReportExporter {
             for (i in colHeaders.indices) {
                 content.beginText()
                 content.newLineAtOffset(xPos, yPos)
-                content.showText(colHeaders[i])
+                content.showText(winAnsi(colHeaders[i]))
                 content.endText()
                 xPos += colWidths[i]
             }
@@ -350,7 +375,7 @@ object ReportExporter {
                 for (i in colValues.indices) {
                     content.beginText()
                     content.newLineAtOffset(xPos, yPos)
-                    content.showText(colValues[i])
+                    content.showText(winAnsi(colValues[i]))
                     content.endText()
                     xPos += colWidths[i]
                 }
@@ -362,7 +387,7 @@ object ReportExporter {
             content.setFont(fontRegular, 7f)
             content.beginText()
             content.newLineAtOffset(margin, margin / 2)
-            content.showText("Erstellt mit AMSEL v${ch.etasystems.amsel.core.AppVersion.nummer} — $now")
+            content.showText(winAnsi("Erstellt mit AMSEL v${ch.etasystems.amsel.core.AppVersion.nummer} — $now"))
             content.endText()
 
             content.close()

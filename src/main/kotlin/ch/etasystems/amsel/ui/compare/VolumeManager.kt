@@ -55,14 +55,20 @@ class VolumeManager(
         onStateChanged()
     }
 
-    /** Punkt verschieben (Index-basiert). */
+    /**
+     * Punkt verschieben (Index-basiert). Der Punkt bleibt zwischen seinen Nachbarn: wuerde er an
+     * einem vorbeigezogen und neu sortiert, zeigten der Index beim Ziehen und die Auswahl danach
+     * auf den Nachbarn, und der falsche Punkt wuerde verschoben oder geloescht.
+     */
     fun moveVolumePoint(index: Int, timeSec: Float, gainDb: Float) {
         _state.update { state ->
             val points = state.volumeEnvelope.toMutableList()
             if (index in points.indices) {
-                val snappedTime = (timeSec / 0.025f).roundToInt() * 0.025f
+                val raster = 0.025f
+                var snappedTime = (timeSec / raster).roundToInt() * raster
+                points.getOrNull(index - 1)?.let { snappedTime = maxOf(snappedTime, it.timeSec + raster) }
+                points.getOrNull(index + 1)?.let { snappedTime = minOf(snappedTime, it.timeSec - raster) }
                 points[index] = VolumePoint(snappedTime, absenkung(gainDb))
-                points.sortBy { it.timeSec }
             }
             state.copy(volumeEnvelope = points)
         }
@@ -75,7 +81,8 @@ class VolumeManager(
         _state.update { state ->
             val points = state.volumeEnvelope.toMutableList()
             if (index in points.indices) points.removeAt(index)
-            state.copy(volumeEnvelope = points)
+            // Die Auswahl zeigte sonst auf den naechsten Punkt
+            state.copy(volumeEnvelope = points, selectedVolumeIndex = -1)
         }
         // Wie beim Setzen und Verschieben: Bild und Wiedergabe muessen die neue Kurve bekommen
         onEnvelopeModified()

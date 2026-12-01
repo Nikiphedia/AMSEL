@@ -53,7 +53,7 @@ val KNOWN_MODELS = listOf(
     DownloadableModel(
         id = "efficientnet_embedding",
         name = "EfficientNet Embedding (ONNX)",
-        description = "Audio-Embeddings fuer Aehnlichkeitssuche — manuell kopieren (kein Download verfuegbar)",
+        description = "Audio-Embeddings für Ähnlichkeitssuche — manuell kopieren (kein Download verfügbar)",
         downloadUrl = "",
         expectedFilename = "efficientnet_embedding.onnx",
         expectedSizeMB = 25,

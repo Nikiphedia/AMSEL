@@ -74,7 +74,7 @@ object ModelDownloader {
                 }
 
                 if (responseCode != 200) {
-                    val msg = "HTTP $responseCode fuer $currentUrl"
+                    val msg = "HTTP $responseCode für $currentUrl"
                     logger.error(msg)
                     onProgress(DownloadProgress(0, 0, isComplete = true, error = msg))
                     return@withContext false
@@ -83,7 +83,7 @@ object ModelDownloader {
             }
 
             if (connection == null || redirectCount >= maxRedirects) {
-                val msg = "Zu viele Redirects ($maxRedirects) fuer $url"
+                val msg = "Zu viele Weiterleitungen ($maxRedirects) für $url"
                 logger.error(msg)
                 onProgress(DownloadProgress(0, 0, isComplete = true, error = msg))
                 return@withContext false

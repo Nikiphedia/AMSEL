@@ -466,6 +466,13 @@ fun CompareScreen(
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
+                // Textfeld mit Fokus: Tasten gehoeren dem Feld (nur Strg-Kuerzel bleiben aktiv)
+                val tippt = ch.etasystems.amsel.ui.layout.TextEingabeFokus.tipptGerade
+                if (tippt) {
+                    heldSRef[0] = false; heldRRef[0] = false; isSpaceHeld = false
+                    return@onPreviewKeyEvent false
+                }
+
                 // CapsLock-Erkennung: Toggle bei CapsLock-Taste (KeyUp = kein Repeat-Problem)
                 if (event.key == Key.CapsLock) {
                     if (event.type == KeyEventType.KeyUp) {
@@ -610,6 +617,8 @@ fun CompareScreen(
             }
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                // Im Textfeld bleibt nur Strg+S (Speichern) global; Strg+Z/Strg+A gehoeren dem Feld
+                if (ch.etasystems.amsel.ui.layout.TextEingabeFokus.tipptGerade && !(event.isCtrlPressed && event.key == Key.S)) return@onKeyEvent false
                 handleGlobalShortcut(event, viewModel, uiState, onScan = { scanNachfrage = true })
             }
     ) {
@@ -988,9 +997,10 @@ fun CompareScreen(
                                 ann.endTimeSec + post
                             )
                         },
-                        speciesLanguage = ch.etasystems.amsel.core.i18n.SpeciesTranslations.Language.valueOf(
-                            savedSettings.speciesLanguage
-                        ),
+                        // Unbekannter Wert (von Hand geaendert, neuere Version): Deutsch statt Absturz
+                        speciesLanguage = ch.etasystems.amsel.core.i18n.SpeciesTranslations.Language.entries
+                            .firstOrNull { it.name == savedSettings.speciesLanguage }
+                            ?: ch.etasystems.amsel.core.i18n.SpeciesTranslations.Language.DE,
                         showScientificNames = savedSettings.showScientificNames,
                         // Multi-Select (U3)
                         selectedAnnotationIds = uiState.selectedAnnotationIds,

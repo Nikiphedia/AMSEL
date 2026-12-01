@@ -1,5 +1,6 @@
 package ch.etasystems.amsel.ui.signal
 
+import ch.etasystems.amsel.ui.layout.textEingabe
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -399,7 +400,7 @@ private fun Zahl(wert: String, onChange: (String) -> Unit, einheit: String) {
             value = wert, onValueChange = { t -> onChange(t.filter { it.isDigit() || it == '.' || it == ',' }) },
             singleLine = true,
             textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp),
-            modifier = Modifier.width(44.dp).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 3.dp, vertical = 2.dp)
+            modifier = Modifier.width(44.dp).textEingabe().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 3.dp, vertical = 2.dp)
         )
         Text(" $einheit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

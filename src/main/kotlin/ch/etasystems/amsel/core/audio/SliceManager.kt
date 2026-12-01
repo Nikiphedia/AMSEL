@@ -69,6 +69,11 @@ class SliceManager(
         val result = mutableListOf<AudioSlice>()
         var start = 0f
         var idx = 0
+        // Ueberlappung mindestens so lang wie der Slice: Schritt waere 0 oder negativ (Endlosschleife)
+        val schritt = (sliceLengthSec - overlapSec).let { if (it > 0f) it else sliceLengthSec }
+        // Rest, der nicht mehr als eigener Slice kommt: unter 2x Ueberlappung, und mindestens 10 s,
+        // damit auch ohne Ueberlappung kein Splitter von Bruchteilen einer Sekunde entsteht
+        val minRest = maxOf(overlapSec * 2, overlapSec + MIN_NEU_SEC)
 
         while (start < totalDurationSec) {
             val end = (start + sliceLengthSec).coerceAtMost(totalDurationSec)
@@ -86,11 +91,11 @@ class SliceManager(
             )
 
             // Naechster Slice startet um (sliceLength - overlap) weiter
-            start += sliceLengthSec - overlapSec
+            start += schritt
             idx++
 
-            // Vermeide winzige Rest-Slices (< 2x Overlap)
-            if (!isLast && totalDurationSec - start < overlapSec * 2) {
+            // Vermeide winzige Rest-Slices
+            if (!isLast && totalDurationSec - start < minRest) {
                 // Letzten Slice bis zum Ende verlaengern
                 val last = result.removeAt(result.lastIndex)
                 result.add(last.copy(endSec = totalDurationSec, overlapEndSec = 0f))
@@ -99,6 +104,11 @@ class SliceManager(
         }
 
         return result
+    }
+
+    companion object {
+        /** Neuer Inhalt (ohne Ueberlappung), ab dem der Rest am Dateiende ein eigener Slice wird. */
+        const val MIN_NEU_SEC = 10f
     }
 
     /** Findet den Slice der die gegebene Zeitposition enthaelt. */

@@ -240,13 +240,19 @@ private fun KartenInhalt(
             val g = grundlage
             val zz = zoom
             launch {
-                val bytes = kachelLader.kachel(g, zz, tx, ty)
-                val bild = bytes?.let {
-                    try {
-                        org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap()
-                    } catch (_: Exception) { null }
+                try {
+                    val bytes = kachelLader.kachel(g, zz, tx, ty)
+                    val bild = bytes?.let {
+                        try {
+                            org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap()
+                        } catch (_: Exception) { null }
+                    }
+                    if (bild != null) kacheln[schluessel] = bild
+                } finally {
+                    // Fehlgeschlagen oder abgebrochen (Karte verschoben): Eintrag "in Arbeit" entfernen,
+                    // sonst wird die Kachel bis zum Leeren des Speichers nie wieder versucht
+                    if (kacheln.containsKey(schluessel) && kacheln[schluessel] == null) kacheln.remove(schluessel)
                 }
-                if (bild != null) kacheln[schluessel] = bild
             }
         }
     }
