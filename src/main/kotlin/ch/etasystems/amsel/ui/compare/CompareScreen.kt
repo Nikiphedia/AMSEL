@@ -71,6 +71,7 @@ fun CompareScreen(
     awtWindow: java.awt.Window? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val listenFilter by viewModel.listenFilter.collectAsState()
     // Bewusst ohne `by`: .value wird nur in Lambdas gelesen (Zeichnen / Zeit-Label),
     // damit Positions-Updates (~30/s) nicht den ganzen Screen rekomponieren.
     val playbackPosition = viewModel.playbackPositionSec.collectAsState()
@@ -154,6 +155,13 @@ fun CompareScreen(
     if (artenOffen) {
         ch.etasystems.amsel.ui.uebersicht.ArtenFenster(viewModel = viewModel, onSchliessen = { artenOffen = false })
     }
+    // Signal-Fenster (Reiter "Signal")
+    var signalOffen by remember { mutableStateOf(false) }
+    // Listeneditor (Artenlisten, Abgleich gegen Aufnahme) in eigenem Fenster
+    var listenOffen by remember { mutableStateOf(false) }
+    if (listenOffen) {
+        ch.etasystems.amsel.ui.artenliste.ListenEditorFenster(viewModel = viewModel, onSchliessen = { listenOffen = false })
+    }
     // Karte in eigenem Fenster
     var karteOffen by remember { mutableStateOf(false) }
     if (karteOffen) {
@@ -177,6 +185,46 @@ fun CompareScreen(
             try { block() } finally { dateidialogOffen = false }
         }
     }
+    // Signal (Oszilloskop und Spektrum) in eigenem Fenster
+    if (signalOffen) {
+        val roh = viewModel.playbackPositionSec.collectAsState()
+        // Linie nur, wenn die Aufnahme selbst spielt (nicht ein Memo oder eine Referenz)
+        val aufnahmeSpielt = (uiState.isPlaying || uiState.isPaused) &&
+            uiState.playbackMode == PlaybackMode.MAIN && !uiState.playingReferenceId.startsWith(MEMO_PRAEFIX)
+        val wiedergabe = remember(aufnahmeSpielt) { derivedStateOf { if (aufnahmeSpielt) roh.value else -1e9f } }
+        ch.etasystems.amsel.ui.signal.SignalFenster(
+            bereich = viewModel.signalBereich(uiState),
+            laden = viewModel::signalSamples,
+            wiedergabeSec = wiedergabe,
+            onExport = { art, inhalt ->
+                val audio = uiState.audioFile
+                val start = lastExportDir ?: ch.etasystems.amsel.data.SettingsStore.load().resolvedExportDir() ?: audio?.absoluteFile?.parentFile
+                mitDateidialog {
+                    val ziel = Dateidialog.speichern(
+                        titel = if (art == "pulse") "Pulse exportieren" else "Spektrum exportieren",
+                        vorschlag = File(start, (audio?.nameWithoutExtension ?: "signal") + "_$art.csv"),
+                        filter = listOf(Dateidialog.Filter("CSV (*.csv)", listOf("csv")))
+                    )
+                    if (ziel != null) {
+                        var datei = ziel.datei
+                        if (!datei.name.endsWith(".csv", ignoreCase = true)) datei = File(datei.absolutePath + ".csv")
+                        lastExportDir = datei.parentFile
+                        // Datei offen in Excel, Ordner schreibgeschuetzt: Meldung statt Absturz
+                        try {
+                            val text = inhalt()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { datei.writeText(text, Charsets.UTF_8) }
+                            viewModel.meldeStatus("Exportiert: ${datei.name}")
+                        } catch (e: Exception) {
+                            viewModel.meldeStatus("Export fehlgeschlagen: ${e.message}")
+                        }
+                    }
+                }
+            },
+            onAbspielen = viewModel::togglePlayPause,
+            onSchliessen = { signalOffen = false }
+        )
+    }
+
     fun waehleDateien(
         titel: String,
         startOrdner: File? = null,
@@ -707,7 +755,10 @@ fun CompareScreen(
             // Tabs in der Toolbar
             selectedTab = selectedTab,
             onTabSelected = { tab ->
-                if (tab == 2 || tab == -1 && selectedTab == 2) {
+                if (tab == 3) {
+                    // Signal ist ein eigenes Fenster, kein Panel
+                    signalOffen = !signalOffen
+                } else if (tab == 2 || tab == -1 && selectedTab == 2) {
                     // Tab 2 (Lautstaerke) togglet nur den Modus, kein Panel
                     viewModel.toggleVolumeEnvelope()
                 } else {
@@ -760,6 +811,9 @@ fun CompareScreen(
             stapelOffen = stapelOffen,
             onArten = { artenOffen = true },
             artenOffen = artenOffen,
+            onListen = { listenOffen = true },
+            listenOffen = listenOffen,
+            signalOffen = signalOffen,
             // AP-89: Raven-Import
             onImportRaven = {
                 waehleDateien(
@@ -843,43 +897,6 @@ fun CompareScreen(
                         onClose = { selectedTab = -1 }
                     )
                     // Tab 2 = Lautstaerke → kein separates Panel, Editing direkt in den Canvases
-                    3 -> {
-                        val roh = viewModel.playbackPositionSec.collectAsState()
-                        // Linie nur, wenn die Aufnahme selbst spielt (nicht ein Memo oder eine Referenz)
-                        val aufnahmeSpielt = (uiState.isPlaying || uiState.isPaused) &&
-                            uiState.playbackMode == PlaybackMode.MAIN && !uiState.playingReferenceId.startsWith(MEMO_PRAEFIX)
-                        val wiedergabe = remember(aufnahmeSpielt) { derivedStateOf { if (aufnahmeSpielt) roh.value else -1e9f } }
-                        ch.etasystems.amsel.ui.signal.SignalPanel(
-                            bereich = viewModel.signalBereich(uiState),
-                            laden = viewModel::signalSamples,
-                            wiedergabeSec = wiedergabe,
-                            onExport = { art, inhalt ->
-                                val audio = uiState.audioFile
-                                val start = lastExportDir ?: savedSettings.resolvedExportDir() ?: audio?.absoluteFile?.parentFile
-                                mitDateidialog {
-                                    val ziel = Dateidialog.speichern(
-                                        titel = if (art == "pulse") "Pulse exportieren" else "Spektrum exportieren",
-                                        vorschlag = File(start, (audio?.nameWithoutExtension ?: "signal") + "_$art.csv"),
-                                        filter = listOf(Dateidialog.Filter("CSV (*.csv)", listOf("csv")))
-                                    )
-                                    if (ziel != null) {
-                                        var datei = ziel.datei
-                                        if (!datei.name.endsWith(".csv", ignoreCase = true)) datei = File(datei.absolutePath + ".csv")
-                                        lastExportDir = datei.parentFile
-                                        // Datei offen in Excel, Ordner schreibgeschuetzt: Meldung statt Absturz
-                                        try {
-                                            val text = inhalt()
-                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { datei.writeText(text, Charsets.UTF_8) }
-                                            viewModel.meldeStatus("Exportiert: ${datei.name}")
-                                        } catch (e: Exception) {
-                                            viewModel.meldeStatus("Export fehlgeschlagen: ${e.message}")
-                                        }
-                                    }
-                                }
-                            },
-                            onClose = { selectedTab = -1 }
-                        )
-                    }
                 }
             }
         }
@@ -1015,6 +1032,8 @@ fun CompareScreen(
                         viewStartSec = uiState.viewStartSec,
                         viewEndSec = uiState.viewEndSec,
                         onMemo = viewModel::playMemo,
+                        filter = listenFilter,
+                        onFilter = viewModel::setzeListenFilter,
                         memoSpielt = { ann ->
                             uiState.playingReferenceId.startsWith(MEMO_PRAEFIX) &&
                                 (uiState.isPlaying || uiState.isPaused) &&
@@ -1712,6 +1731,10 @@ private fun handleGlobalShortcut(
             if (uiState.playbackMode == PlaybackMode.REFERENCE) viewModel.toggleReferenceLoop() else viewModel.toggleLoop()
             true
         }
+
+        // === Schnellkontrolle: J = bestaetigen, N = verwerfen, danach zur naechsten im Listenfilter ===
+        event.key == Key.J && !ctrl && uiState.editingLabelId == null -> { viewModel.pruefenUndWeiter(bestaetigen = true); true }
+        event.key == Key.N && !ctrl && uiState.editingLabelId == null -> { viewModel.pruefenUndWeiter(bestaetigen = false); true }
 
         // === Analyse ===
         // Scan fragt zuerst nach (vorhandene Erkennungen, Modell)

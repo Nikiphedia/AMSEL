@@ -69,15 +69,20 @@ fun AnnotationPanel(
     onMemo: ((Annotation) -> Unit)? = null,
     /** true, solange das Memo dieser Annotation spielt */
     memoSpielt: (Annotation) -> Boolean = { false },
+    /** Listenfilter (Konfidenz, Status, Haeufigkeit, Sortierung) */
+    filter: ListenFilter = ListenFilter(),
+    onFilter: (ListenFilter) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // Solo-Filter: nur Annotations anzeigen die den sichtbaren Viewport ueberlappen
+    // Listenfilter zuerst (Haeufigkeit zaehlt ueber die ganze Aufnahme), dann Solo-Filter:
+    // nur Annotations, die den sichtbaren Ausschnitt ueberlappen
+    val gefiltert = remember(annotations, filter) { filter.anwenden(annotations) }
     val displayAnnotations = if (isSoloMode && viewEndSec > viewStartSec) {
-        annotations.filter { ann ->
+        gefiltert.filter { ann ->
             ann.startTimeSec < viewEndSec && ann.endTimeSec > viewStartSec
         }
     } else {
-        annotations
+        gefiltert
     }
 
     // Ueberlappende Annotations ermitteln
@@ -105,15 +110,19 @@ fun AnnotationPanel(
     }
 
     // Gruppen aufbauen: BirdNET-Detektionen nach Art, manuelle unter "Manuelle Markierungen"
-    val groups = remember(displayAnnotations) {
-        displayAnnotations
-            .groupBy { if (it.isBirdNetDetection) extractSpeciesKey(it.label) else "Manuelle Markierungen" }
+    val groups = remember(displayAnnotations, filter.sortierung) {
+        val liste = displayAnnotations
+            .groupBy { ListenFilter.artSchluessel(it) }
             .map { (speciesKey, events) ->
                 val maxConf = events.maxOfOrNull { extractConfidence(it.label) } ?: 0f
                 val color = events.first().colorIndex
                 SpeciesGroup(speciesKey, events.sortedBy { it.startTimeSec }, maxConf, color)
             }
-            .sortedByDescending { it.maxConfidence }
+        when (filter.sortierung) {
+            ArtSortierung.KONFIDENZ -> liste.sortedByDescending { it.maxConfidence }
+            ArtSortierung.HAEUFIGKEIT -> liste.sortedWith(compareByDescending<SpeciesGroup> { it.events.size }.thenByDescending { it.maxConfidence })
+            ArtSortierung.NAME -> liste.sortedBy { it.speciesKey.lowercase() }
+        }
     }
 
     // Expanded State pro Gruppe
@@ -132,10 +141,12 @@ fun AnnotationPanel(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     Text(
-                        "${groups.size} Arten, ${displayAnnotations.size} Events",
+                        "${groups.size} Arten, ${displayAnnotations.size} Events" +
+                            if (filter.aktiv) " (von ${annotations.size})" else "",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (annotations.isNotEmpty()) ListenFilterLeiste(filter = filter, onFilter = onFilter)
                     // Referenz-Sonogramme Info fuer aktive Annotation
                     val activeAnn = annotations.find { it.id == activeAnnotationId }
                     if (activeAnn != null && activeAnn.matchResults.isNotEmpty()) {
@@ -190,6 +201,14 @@ fun AnnotationPanel(
                 }
             }
 
+            if (annotations.isNotEmpty() && displayAnnotations.isEmpty()) {
+                Text(
+                    "Keine Erkennung passt zum Filter",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
             if (annotations.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -675,7 +694,7 @@ private data class SpeciesGroup(
 
 /** Extrahiert den Art-Key aus einem Annotation-Label (ohne Konfidenz-Prozent).
  *  Manuelle Markierungen (Markierung_1 etc.) werden unter "Manuelle Markierungen" gruppiert. */
-private fun extractSpeciesKey(label: String): String {
+internal fun extractSpeciesKey(label: String): String {
     val cleaned = label.replace(Regex("\\s*\\(\\d+%\\)\\s*$"), "").trim()
     // Manuelle Markierungen zusammenfassen
     if (cleaned.startsWith("Markierung") || cleaned.startsWith("Zoom-Bereich")) {
@@ -685,7 +704,7 @@ private fun extractSpeciesKey(label: String): String {
 }
 
 /** Extrahiert die Konfidenz (0..1) aus einem Label wie "Art (96%)" */
-private fun extractConfidence(label: String): Float {
+internal fun extractConfidence(label: String): Float {
     val match = Regex("\\((\\d+)%\\)").find(label) ?: return 0f
     return match.groupValues[1].toFloatOrNull()?.div(100f) ?: 0f
 }

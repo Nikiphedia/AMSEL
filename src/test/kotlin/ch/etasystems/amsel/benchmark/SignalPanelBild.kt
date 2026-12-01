@@ -7,14 +7,14 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import ch.etasystems.amsel.core.audio.AudioSegment
 import ch.etasystems.amsel.ui.signal.SignalBereich
-import ch.etasystems.amsel.ui.signal.SignalPanel
+import ch.etasystems.amsel.ui.signal.SignalInhalt
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Zeichnet den Signal-Tab ohne Fenster in ein PNG (synthetische Grillen-Pulsfolge).
+ * Zeichnet die Signal-Ansicht ohne Fenster in ein PNG (synthetische Grillen-Pulsfolge).
  * Aufruf: gradlew benchmark -PbenchMain=ch.etasystems.amsel.benchmark.SignalPanelBildKt --args="<ziel.png>"
  */
 fun main(args: Array<String>) {
@@ -30,18 +30,20 @@ fun main(args: Array<String>) {
         }
     }
     for (i in x.indices) x[i] += (rnd.nextGaussian() * 0.01 + 0.05 * sin(2 * PI * 300.0 * i / rate)).toFloat()
+    // Optional echte Aufnahme: <ziel.png> <audio> <von_s> <bis_s>
+    val echt = if (args.size >= 4) ch.etasystems.amsel.core.audio.AudioDecoder.decodeRange(File(args[1]), args[2].toFloat(), args[3].toFloat()) else null
     val wiedergabe = mutableFloatStateOf(10.2f)
-    val scene = ImageComposeScene(1600, 440, Density(1f))
+    val scene = ImageComposeScene(1450, 860, Density(1f))
     scene.setContent {
-        MaterialTheme(colorScheme = darkColorScheme()) {
-            SignalPanel(
-                bereich = SignalBereich(10f, 10.6f, 3_000f, 8_000f, "Auswahl"),
-                laden = { _, _, _ -> AudioSegment(x, rate) },
+        MaterialTheme(colorScheme = darkColorScheme()) { androidx.compose.material3.Surface {
+            SignalInhalt(
+                bereich = if (echt != null) SignalBereich(10f, 10f + echt.durationSec, null, null, "Ansicht", rate = echt.sampleRate)
+                    else SignalBereich(10f, 10.6f, 3_000f, 8_000f, "Auswahl"),
+                laden = { _, _, _ -> echt ?: AudioSegment(x, rate) },
                 wiedergabeSec = wiedergabe,
-                onExport = { _, _ -> },
-                onClose = {}
+                onExport = { _, _ -> }
             )
-        }
+        } }
     }
     var t = 0L
     fun warte(n: Int = 20) = repeat(n) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }
@@ -53,7 +55,7 @@ fun main(args: Array<String>) {
     warte(40)
     speichere(ziel)
     // Bedienung: Teilbereich ziehen (Oszilloskop), dann zwei Klicks fuer Cursor A und B, Maus ueber dem Spektrum
-    val y = 160f
+    val y = 250f
     fun maus(typ: androidx.compose.ui.input.pointer.PointerEventType, x: Float) {
         scene.sendPointerEvent(typ, androidx.compose.ui.geometry.Offset(x, y)); scene.render(t); t += 16_000_000L
     }

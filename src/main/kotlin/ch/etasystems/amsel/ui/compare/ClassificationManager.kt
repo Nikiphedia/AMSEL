@@ -60,7 +60,9 @@ data class ClassificationAudioProvider(
     /** Kanalzahl der Quelldatei (Mehrkanal-Scan) */
     val kanaele: () -> Int = { 1 },
     /** Beim Laden als gestoert erkannte Kanaele (ab 1): der Mehrkanal-Scan laesst sie aus */
-    val gestoerteKanaele: () -> List<Int> = { emptyList() }
+    val gestoerteKanaele: () -> List<Int> = { emptyList() },
+    /** Beginn der aktiven Aufnahme (Datum/Zeit der Metadaten) fuer die Saison der Artenliste; null = unbekannt */
+    val aufnahmeBeginn: () -> java.time.LocalDateTime? = { null }
 )
 
 /**
@@ -851,7 +853,8 @@ class ClassificationManager(
                 modell = k
                 if (k.isAvailable() && kanalSamples != null) {
                     val jeKanal = kanalSamples.map {
-                        k.classify(samples = it, sampleRate = sr, minConfidence = settings.birdnetMinConf, topN = 0)
+                        k.classify(samples = it, sampleRate = sr, overlap = ueberlappung(k, settings),
+                            minConfidence = settings.birdnetMinConf, topN = 0)
                     }
                     ch.etasystems.amsel.core.classifier.KanalZusammenfuehrung.fuehreZusammen(
                         jeKanal, settings.mehrkanalMindestens, settings.birdnetMinConf
@@ -860,6 +863,7 @@ class ClassificationManager(
                     k.classify(
                         samples = samples,
                         sampleRate = sr,
+                        overlap = ueberlappung(k, settings),
                         minConfidence = settings.birdnetMinConf,
                         topN = 0
                     )
@@ -912,10 +916,24 @@ class ClassificationManager(
                 (kanalSamples?.let { ", ${it.size} Kanäle einzeln, erkannt ab ${settings.mehrkanalMindestens}" } ?: "")
         )
 
+        // Ueberlappende Fenster: Treffer derselben Art zu einer Erkennung zusammenfassen
+        val zusammengefasst = if (settings.scanSchrittSek > 0f)
+            ch.etasystems.amsel.core.classifier.FensterZusammenfassung.fasseZusammen(rawResults) else rawResults
+
         // Zeitstempel auf absolute Position verschieben
-        return rawResults.map { r ->
+        return zusammengefasst.map { r ->
             r.copy(startTime = r.startTime + startSec, endTime = r.endTime + startSec)
         }
+    }
+
+    /**
+     * Ueberlappung der Fenster aus der Schrittweite (Einstellung "Neues Fenster alle"):
+     * Fensterlaenge minus Schritt; 0 = Fenster an Fenster.
+     */
+    private fun ueberlappung(k: OnnxBirdNetV3, settings: AppSettings): Float {
+        val fenster = if (k.adapter.fensterFest) k.adapter.fensterSek else STANDARD_FENSTER_SEK
+        val schritt = settings.scanSchrittSek
+        return if (schritt > 0f && schritt < fenster) fenster - schritt else 0f
     }
 
     /**
@@ -1033,11 +1051,15 @@ class ClassificationManager(
     ): List<ClassifierResult> {
         val regionSetId = settings.activeRegionSet
         if (regionSetId == "all") return results
+        // Saison der Liste: Kalenderdatum je Erkennung aus dem Beginn der Aufnahme (unbekannt = ganzjaehrig)
+        val beginn = if (settings.saisonBeachten && RegionSetRegistry.getSet(regionSetId)?.saison?.isNotEmpty() == true)
+            audioData.aufnahmeBeginn() else null
         return results.filter { result ->
             val sciName = result.scientificName.ifBlank {
                 result.species.substringBefore("_").trim()
             }
-            RegionSetRegistry.isSpeciesInSet(regionSetId, sciName)
+            RegionSetRegistry.isSpeciesPlausible(regionSetId, sciName,
+                ch.etasystems.amsel.data.ListenSaison.monatTag(beginn, result.startTime.toDouble()))
         }
     }
 
@@ -1363,3 +1385,6 @@ class ClassificationManager(
         xenoCantoApi.close()
     }
 }
+
+/** Fensterlaenge, mit der der Scan Modelle ohne festen Eingang aufruft (Vorgabe von AudioClassifier.classify). */
+private const val STANDARD_FENSTER_SEK = 3.0f

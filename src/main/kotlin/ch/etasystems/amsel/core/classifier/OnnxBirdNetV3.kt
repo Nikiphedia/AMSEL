@@ -1,5 +1,6 @@
 package ch.etasystems.amsel.core.classifier
 
+import ch.etasystems.amsel.core.filter.ErkennungsVorfilter
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -185,10 +186,16 @@ class OnnxBirdNetV3(
         return try {
             // 1. Resample auf 32 kHz
             val resampleStart = System.nanoTime()
-            val resampled = if (sampleRate != zielRate) {
+            val einstellungen = SettingsStore.load()
+            // Vorfilter wie PIROL: Hochpass 200 Hz auf die ganze Strecke, Spitze je Fenster (unten)
+            val vorfilter = einstellungen.erkennungsVorfilter
+            val resampled = (if (sampleRate != zielRate) {
                 AudioResampler.resample(samples, sampleRate, zielRate, adapter.resamplerUmNyquist)
             } else {
                 samples
+            }).let { r ->
+                if (!vorfilter) r
+                else (if (r === samples) r.copyOf() else r).also { ErkennungsVorfilter.hochpass(it, zielRate) }
             }
 
             val resampleMs = (System.nanoTime() - resampleStart) / 1_000_000.0
@@ -203,7 +210,6 @@ class OnnxBirdNetV3(
             val chunkRanges = splitIntoChunkRanges(resampled.size, chunkSamples, hopSamples)
 
             // 2b. Stille-Detektion: Chunks unter Schwelle ueberspringen (nur wenn in den Einstellungen aktiviert)
-            val einstellungen = SettingsStore.load()
             val skipSilence = einstellungen.birdnetSkipSilence
             var skippedChunks = 0
             val activeRanges = chunkRanges.mapIndexedNotNull { index, range ->
@@ -251,7 +257,9 @@ class OnnxBirdNetV3(
                             val copyLen = range.last - range.first + 1
                             System.arraycopy(resampled, range.first, chunk, 0, copyLen)
                             // Rest bleibt 0 (Zero-Padding falls letzter Chunk kuerzer)
-                            adapter.spitze?.let { aufSpitzeNormieren(chunk, it) }
+                            // Modelle mit eigener Spitze (Perch) behalten sie, sonst die des Vorfilters
+                            val spitze = adapter.spitze ?: if (vorfilter) ErkennungsVorfilter.SPITZE else null
+                            spitze?.let { aufSpitzeNormieren(chunk, it) }
                             chunk
                         }
                         // Letzte Gruppe mit Stille auffuellen: jede neue Stapelgroesse loest bei cuDNN eine
@@ -443,6 +451,8 @@ class OnnxBirdNetV3(
         while (offset < totalSamples) {
             val end = minOf(offset + chunkSamples, totalSamples)
             ranges.add(offset until end)
+            // Ueberlappende Fenster: sobald eines das Ende erreicht, sind die weiteren nur noch Teilstuecke davon
+            if (end >= totalSamples) break
             offset += hopSamples
         }
 

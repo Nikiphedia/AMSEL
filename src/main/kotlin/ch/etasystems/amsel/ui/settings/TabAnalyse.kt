@@ -71,6 +71,10 @@ internal fun TabAnalyse(
     onBirdnetUseFilteredChanged: (Boolean) -> Unit = {},
     birdnetSkipSilence: Boolean = false,
     onBirdnetSkipSilenceChanged: (Boolean) -> Unit = {},
+    scanSchrittSek: Float = 0f,
+    onScanSchrittChanged: (Float) -> Unit = {},
+    erkennungsVorfilter: Boolean = true,
+    onErkennungsVorfilterChanged: (Boolean) -> Unit = {},
     gpuInferenz: Boolean = false,
     onGpuInferenzChanged: (Boolean) -> Unit = {},
     gpuOrdner: String = "",
@@ -179,6 +183,41 @@ internal fun TabAnalyse(
                 )
             }
         }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = erkennungsVorfilter,
+                onCheckedChange = { onErkennungsVorfilterChanged(it) }
+            )
+            Column {
+                Text("Standard-Vorfilter wie PIROL", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Hochpass 200 Hz gegen Wind und Trittschall, danach jedes Fenster auf gleichen Pegel. " +
+                        "Wirkt nur auf die Kopie für das Modell, nicht auf Anzeige, Wiedergabe oder Export. Empfohlen: an.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Schrittweite: wie Merlin und PIROL ein Fenster alle x Sekunden statt Fenster an Fenster
+        Text("Neues Fenster alle", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((wert, text) in listOf(0f to "Fensterlänge", 2f to "2 s", 1.5f to "1,5 s", 1f to "1 s")) {
+                FilterChip(
+                    selected = scanSchrittSek == wert,
+                    onClick = { onScanSchrittChanged(wert) },
+                    label = { Text(text) }
+                )
+            }
+        }
+        Text(
+            "Die Fenster sind 3 s (BirdNET) bzw. 5 s (Perch) lang. Mit kürzerem Schritt überlappen sie: " +
+                "ein Ruf an der Fenstergrenze wird ganz erfasst. Überlappende Treffer derselben Art werden " +
+                "zu einer Erkennung zusammengefasst (höchste Konfidenz). Rechenzeit: 3 s Fenster mit 1 s Schritt = 3x.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(

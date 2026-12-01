@@ -3,6 +3,7 @@ package ch.etasystems.amsel.ui.compare
 import androidx.compose.ui.geometry.Rect
 import ch.etasystems.amsel.core.annotation.Annotation
 import ch.etasystems.amsel.core.annotation.MatchResult
+import ch.etasystems.amsel.ui.annotation.ListenSprung
 import ch.etasystems.amsel.core.audio.AudioDecoder
 import ch.etasystems.amsel.core.audio.AudioSegment
 import ch.etasystems.amsel.core.filter.FilterConfig
@@ -219,6 +220,12 @@ class CompareViewModel {
     private val _kartenQuelle = MutableStateFlow(KartenQuelle())
     val kartenQuelle: StateFlow<KartenQuelle> = _kartenQuelle.asStateFlow()
 
+    /** Filter der Erkennungsliste; gilt auch fuer das Springen (Strg+Pfeil, J/N). */
+    private val _listenFilter = MutableStateFlow(ch.etasystems.amsel.ui.annotation.ListenFilter())
+    val listenFilter: StateFlow<ch.etasystems.amsel.ui.annotation.ListenFilter> = _listenFilter.asStateFlow()
+
+    fun setzeListenFilter(filter: ch.etasystems.amsel.ui.annotation.ListenFilter) { _listenFilter.value = filter }
+
     /**
      * Playback-Position separat vom uiState (~30 Updates/s waehrend der Wiedergabe).
      * UI liest sie nur dort, wo sie gezeichnet wird — so rekomponiert nicht der ganze Screen.
@@ -314,7 +321,8 @@ class CompareViewModel {
             audioSampleRate = { _uiState.value.audioSampleRate },
             activeAudioFileId = { audioManager.state.value.activeFileId ?: "" },
             kanaele = { audioManager.state.value.activeFile?.kanaele ?: 1 },
-            gestoerteKanaele = { audioManager.state.value.activeFile?.gestoerteKanaele ?: emptyList() }
+            gestoerteKanaele = { audioManager.state.value.activeFile?.gestoerteKanaele ?: emptyList() },
+            aufnahmeBeginn = { audioManager.state.value.activeFileId?.let { aufnahmeBeginnJeDatei()[it] } }
         ),
         annotationManager = annotationManager,
         xenoCantoApi = xenoCantoApi,
@@ -906,6 +914,17 @@ class CompareViewModel {
      * Von der Karte: Annotation waehlen und im Sonogramm dorthin zoomen (mit Vor-/Nachlauf aus
      * den Einstellungen). Gehoert sie zu einer anderen Datei, wird diese zuerst geladen.
      */
+    /**
+     * Erkennungen fuer den Listenabgleich: die der aktiven Aufnahme ([nurAktiveDatei]) oder aller
+     * Aufnahmen des Projekts. Direkt aus dem AnnotationManager (aktueller Status).
+     */
+    fun erkennungenFuerAbgleich(nurAktiveDatei: Boolean): List<Annotation> {
+        val alle = annotationManager.state.value.annotations
+        if (!nurAktiveDatei) return alle
+        val aktiv = audioManager.state.value.activeFileId.orEmpty()
+        return alle.filter { it.audioFileId == aktiv || it.audioFileId.isEmpty() }
+    }
+
     fun zeigeAnnotation(annotationId: String) {
         val ann = annotationManager.state.value.annotations.find { it.id == annotationId } ?: return
         val zeigen = {
@@ -1385,6 +1404,24 @@ class CompareViewModel {
             geladen[id]?.let { f ->
                 AudioReference(id = id, originalFileName = f.audioFile.name, durationSec = f.durationSec, sampleRate = f.sampleRate)
             }
+        }
+    }
+
+    /** Beginn je Aufnahme (Datum und Zeit der Metadaten), fuer die Saison der Artenlisten. */
+    fun aufnahmeBeginnJeDatei(): Map<String, java.time.LocalDateTime> =
+        loadAudioReferencesMap().mapNotNull { (id, r) ->
+            ch.etasystems.amsel.data.ListenSaison.beginn(r.recordingMeta)?.let { id to it }
+        }.toMap()
+
+    /**
+     * Kalenderdatum (Monat, Tag) je Erkennung fuer den Listenabgleich: Beginn der Aufnahme plus
+     * Startzeit der Erkennung. Erkennungen ohne Datei gehoeren zur aktiven Aufnahme.
+     */
+    fun erkennungsDatum(): (Annotation) -> Pair<Int, Int>? {
+        val beginne = aufnahmeBeginnJeDatei()
+        val aktiv = audioManager.state.value.activeFileId.orEmpty()
+        return { a ->
+            ch.etasystems.amsel.data.ListenSaison.monatTag(beginne[a.audioFileId.ifEmpty { aktiv }], a.startTimeSec.toDouble())
         }
     }
 
@@ -2315,14 +2352,19 @@ class CompareViewModel {
         playbackManager.previousReference()
     }
 
-    /** Zur vorherigen Annotation springen (zeitlich sortiert, zyklisch) */
-    fun previousAnnotation() {
-        val anns = _uiState.value.annotations.sortedBy { it.startTimeSec }
-        if (anns.isEmpty()) return
-        val currentId = _uiState.value.activeAnnotationId
-        val currentIdx = anns.indexOfFirst { it.id == currentId }
-        val prevIdx = if (currentIdx > 0) currentIdx - 1 else anns.lastIndex
-        val ann = anns[prevIdx]
+    /** Sichtbare Erkennungen in Sprung-Reihenfolge: Listenfilter angewendet, zeitlich sortiert. */
+    private fun sprungListe(): List<Annotation> {
+        // Direkt aus den Managern (nicht _uiState, der folgt asynchron ueber combine()):
+        // nach Bestaetigen/Verwerfen muss die Liste den neuen Status schon kennen
+        val dateiId = audioManager.state.value.activeFileId.orEmpty()
+        val anns = annotationManager.state.value.annotations.filter { it.audioFileId == dateiId || it.audioFileId.isEmpty() }
+        return _listenFilter.value.anwenden(anns).sortedBy { it.startTimeSec }
+    }
+
+    private fun aktiveAnnotationId(): String? = annotationManager.state.value.activeAnnotationId
+
+    /** Annotation waehlen und mit Vor-/Nachlauf ins Bild holen. */
+    private fun springeZu(ann: Annotation) {
         selectAnnotation(ann.id)
         val settings = ch.etasystems.amsel.data.SettingsStore.load()
         spectrogramManager.zoomToRange(
@@ -2331,20 +2373,39 @@ class CompareViewModel {
         )
     }
 
-    /** Zur naechsten Annotation springen (zeitlich sortiert, zyklisch) */
-    fun nextAnnotation() {
-        val anns = _uiState.value.annotations.sortedBy { it.startTimeSec }
+    /** Zur vorherigen Annotation springen (zeitlich sortiert, zyklisch, nur gefilterte) */
+    fun previousAnnotation() {
+        val anns = sprungListe()
         if (anns.isEmpty()) return
-        val currentId = _uiState.value.activeAnnotationId
-        val currentIdx = anns.indexOfFirst { it.id == currentId }
-        val nextIdx = if (currentIdx < 0 || currentIdx >= anns.lastIndex) 0 else currentIdx + 1
-        val ann = anns[nextIdx]
-        selectAnnotation(ann.id)
-        val settings = ch.etasystems.amsel.data.SettingsStore.load()
-        spectrogramManager.zoomToRange(
-            (ann.startTimeSec - settings.eventPrerollSec).coerceAtLeast(0f),
-            ann.endTimeSec + settings.eventPostrollSec
-        )
+        val currentIdx = anns.indexOfFirst { it.id == aktiveAnnotationId() }
+        springeZu(anns[if (currentIdx > 0) currentIdx - 1 else anns.lastIndex])
+    }
+
+    /** Zur naechsten Annotation springen (zeitlich sortiert, zyklisch, nur gefilterte) */
+    fun nextAnnotation() {
+        val anns = sprungListe()
+        if (anns.isEmpty()) return
+        val currentIdx = anns.indexOfFirst { it.id == aktiveAnnotationId() }
+        springeZu(anns[if (currentIdx < 0 || currentIdx >= anns.lastIndex) 0 else currentIdx + 1])
+    }
+
+    /**
+     * Schnellkontrolle: aktive Erkennung bestaetigen ([bestaetigen] = true, Taste J) oder verwerfen
+     * (Taste N) und zur naechsten im Listenfilter springen. Mit Mehrfachauswahl gilt es fuer alle
+     * gewaehlten, ohne Sprung.
+     */
+    fun pruefenUndWeiter(bestaetigen: Boolean) {
+        if (annotationManager.state.value.selectedAnnotationIds.isNotEmpty()) {
+            if (bestaetigen) verifySelected() else rejectSelected()
+            return
+        }
+        val aktivId = aktiveAnnotationId() ?: return nextAnnotation()
+        val vorher = sprungListe()
+        if (bestaetigen) verifyAnnotation(aktivId) else rejectAnnotation(aktivId)
+        // Naechste: die auf die aktive folgende, die den Filter nach der Aenderung noch passiert
+        val danach = sprungListe()
+        val ziel = ListenSprung.naechste(vorher, danach, aktivId) ?: return
+        springeZu(ziel)
     }
 
     // ====================================================================

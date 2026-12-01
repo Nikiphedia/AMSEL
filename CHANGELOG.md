@@ -4,6 +4,17 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
 ## [Unveroeffentlicht]
 
+### Neu
+- Listeneditor (Analyse → Artenlisten bearbeiten): eigene Artenlisten anlegen, aus mitgelieferten kopieren, importieren, bearbeiten, als Artfilter verwenden; die Liste in Arbeit laesst sich gegen die Erkennungen der Aufnahme oder des Projekts pruefen (erkannt und nicht auf der Liste, ausserhalb der Saison, auf der Liste und nicht erkannt), mit Sprung zur besten Erkennung
+- Jahreszeitfilter: Saison je Art in eigenen Listen (Monate oder tagesgenau, auch ueber den Jahreswechsel); der Artfilter beim Scan beachtet sie mit dem Aufnahmedatum (abschaltbar)
+- Eigene Artenlisten im gemeinsamen Format v4 mit PIROL (eine Datei je Liste unter species/listen/, unbekannte Felder bleiben erhalten)
+- Signal-Ansicht in eigenem Fenster und neu: Oszilloskop mit Zeitbasis und Amplitude je Teilung (1-2-5), Raster, Auto, AC-Kopplung; Spektrum in dBFS mit Glaettung, Momentanspektrum an Wiedergabe/Cursor mit Spitzen halten, Kennwerte ab 150 Hz bzw. im Band; Pulse und Huellkurve nur auf Wunsch
+- Schnellkontrolle: J bestaetigt, N verwirft die gewaehlte Erkennung und springt zur naechsten im Filter; Strg+Pfeil blaettert nur durch gefilterte
+- Listenfilter in der Erkennungsliste: feste Vorlagen (Offene, Sicher, Mittel, Unsicher, Haeufige Arten, Einzelfunde, Bestaetigte, Verworfene), Konfidenz von/bis, Erkennungen je Art von/bis, Status, Sortierung nach Konfidenz, Haeufigkeit oder Name
+- Scan: neues Fenster alle 2, 1,5 oder 1 s (ueberlappende Fenster wie Merlin und PIROL); ueberlappende Treffer derselben Art werden eine Erkennung
+- Standard-Vorfilter der Erkennung wie PIROL (Hochpass 200 Hz, Fenster auf gleichen Pegel), Vorgabe an, abschaltbar
+- Mitgelieferte Filter-Presets: Vogelstimmen, Tiefe Rufe/Eulen, Hohe Stimmen, Rauschen daempfen
+
 ### Oberflaeche
 - Texte mit Umlauten (Öffnen, Löschen, Übersicht ...) statt ae/oe/ue; Schweizer Schreibung mit ss
 - Menueleiste: lange Menueeintraege brechen nicht mehr um; in einem schmalen Fenster werden Reiter, Position und Modus-Anzeige nicht mehr Buchstabe fuer Buchstabe umbrochen

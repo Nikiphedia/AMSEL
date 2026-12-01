@@ -16,13 +16,25 @@ data class RegionSet(
     val nameDe: String,
     val nameEn: String,
     val descriptionDe: String,
-    val species: Set<String>  // leer = alle Arten
+    val species: Set<String>,  // leer = alle Arten
+    /** true = eigene Liste aus species/listen/ (bearbeitbar), false = mitgeliefert */
+    val eigen: Boolean = false,
+    /** Saison je Art (Schluessel wie in [species]); fehlt eine Art = ganzjaehrig */
+    val saison: Map<String, List<Zeitraum>> = emptyMap()
 )
 
 object RegionSetRegistry {
     private val logger = LoggerFactory.getLogger(this::class.java)
     private val json = Json { ignoreUnknownKeys = true }
     private var sets: List<RegionSet> = emptyList()
+    /** Mitgelieferte Sets (region_sets.json) ohne die eigenen Listen */
+    private var mitgeliefert: List<RegionSet> = emptyList()
+    /** Ordner der eigenen Listen (species/listen/); null bis [initialize] */
+    private var eigenerOrdner: File? = null
+    private var eigene: List<EigeneListe> = emptyList()
+    /** Hinweise beim Lesen der eigenen Listen (unlesbare Dateien, ungueltige Saison) */
+    var eigeneHinweise: List<String> = emptyList()
+        private set
 
     /**
      * Initialisiert das Registry.
@@ -65,9 +77,73 @@ object RegionSetRegistry {
 
         // Laden
         loadFromFile(userFile)
+        mitgeliefert = sets
+        eigenerOrdner = File(speciesDir, EigeneArtenlisten.ORDNER)
+        eigeneNeuLaden()
+    }
+
+    /** Ordner der eigenen Listen (zum Austausch mit PIROL); null vor [initialize]. */
+    fun eigenerOrdner(): File? = eigenerOrdner
+
+    @Synchronized
+    fun eigeneNeuLaden() {
+        val ordner = eigenerOrdner ?: return
+        val r = EigeneArtenlisten.laden(ordner)
+        eigene = r.listen
+        eigeneHinweise = r.hinweise
+        zusammensetzen()
     }
 
     fun loadSets(): List<RegionSet> = sets
+
+    /** Eigene Listen (bearbeitbar), nach Dateiname. */
+    fun eigeneListen(): List<EigeneListe> = eigene
+
+    /**
+     * Speichert eine eigene Liste (v4-Datei) und nimmt sie sofort in die Sets auf (Artfilter, Downloads).
+     * @throws IllegalStateException vor [initialize]
+     */
+    @Synchronized
+    fun eigeneSpeichern(liste: EigeneListe) {
+        val ordner = eigenerOrdner ?: throw IllegalStateException("RegionSetRegistry nicht initialisiert")
+        EigeneArtenlisten.speichern(ordner, liste)
+        eigeneNeuLaden()
+    }
+
+    /** Loescht die Datei einer eigenen Liste. */
+    @Synchronized
+    fun eigeneLoeschen(id: String): Boolean {
+        val ordner = eigenerOrdner ?: return false
+        val ok = EigeneArtenlisten.loeschen(ordner, id)
+        eigeneNeuLaden()
+        return ok
+    }
+
+    /**
+     * Importiert eine Listendatei (v3/v4, auch mit mehreren Sets, z.B. aus PIROL oder dem
+     * Listen-Editor): jede Liste wird eine eigene Datei; vergebene IDs bekommen eine Nummer.
+     * @return importierte Listen und Hinweise
+     */
+    @Synchronized
+    fun eigeneImportieren(datei: File): ListenLesen {
+        val ordner = eigenerOrdner ?: throw IllegalStateException("RegionSetRegistry nicht initialisiert")
+        val r = EigeneArtenlisten.lesen(datei.readText(Charsets.UTF_8), datei.name)
+        val vergeben = eigene.map { it.id }.toMutableSet()
+        val neu = r.listen.map { l ->
+            val id = EigeneArtenlisten.neueId(l.id, vergeben).also { vergeben += it }
+            l.copy(id = id).also { EigeneArtenlisten.speichern(ordner, it) }
+        }
+        eigeneNeuLaden()
+        return ListenLesen(neu, r.hinweise, r.fehler)
+    }
+
+    /** Mitgelieferte Sets, danach die eigenen Listen. */
+    private fun zusammensetzen() {
+        sets = mitgeliefert + eigene.map {
+            RegionSet(id = it.setId, nameDe = it.name, nameEn = it.name, descriptionDe = it.beschreibung,
+                species = it.arten.toSet(), eigen = true, saison = it.saison)
+        }
+    }
 
     fun getSet(id: String): RegionSet? = sets.find { it.id == id }
 
@@ -82,6 +158,16 @@ object RegionSetRegistry {
         if (set.species.isEmpty()) return true   // Leeres Set = alle Arten
         val normalized = species.replace(' ', '_')
         return normalized in set.species
+    }
+
+    /**
+     * Wie [isSpeciesInSet], dazu die Saison der Liste: [monatTag] = Kalenderdatum der Erkennung
+     * (null = unbekannt, Saison nicht auswerten). Arten ohne Saison sind ganzjaehrig plausibel.
+     */
+    fun isSpeciesPlausible(setId: String, species: String, monatTag: Pair<Int, Int>?): Boolean {
+        if (!isSpeciesInSet(setId, species)) return false
+        val set = getSet(setId) ?: return true
+        return ListenSaison.inSaison(set.saison[species.replace(' ', '_')], monatTag)
     }
 
     /**

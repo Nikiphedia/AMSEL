@@ -22,7 +22,7 @@ AMSEL (Another Mel Spectrogram Event Locator) ist eine Desktop-Anwendung zur aku
 - **GPX-Tracklog Import** (automatische GPS-Zuordnung per Zeitstempel-Matching)
 - **Export** im wissenschaftlichen Stil: PNG (600 DPI), PDF-Bericht, CSV, Raven-Tabelle
 - **Projekt-Verwaltung**: mehrere Audio-Dateien pro Projekt, stabile IDs
-- **Signal-Ansicht**: Oszilloskop und Spektrum fuer Detailmessungen (Kapitel 6a)
+- **Signal-Ansicht**: Oszilloskop mit Zeitbasis und Spektrum in eigenem Fenster (Kapitel 6a)
 - **Stapelverarbeitung, Artenuebersicht, Karte, Modellvergleich** (Kapitel 9)
 - **Rechnen auf der Grafikkarte** (NVIDIA, optional)
 
@@ -170,21 +170,23 @@ Aenderungen werden sofort neu berechnet — das aktuelle Spektrogramm wird aktua
 
 ## 6a. Signal-Ansicht (Oszilloskop und Spektrum)
 
-In der Leiste den Reiter **"Signal"** waehlen. Gezeigt wird der Ausschnitt der Zoom-Ansicht (hoechstens 6 Mio. Samples).
+Reiter **"Signal"** in der Leiste oeffnet ein eigenes Fenster (nochmals klicken oder Fenster schliessen = zu). Gezeigt wird die Auswahl, sonst die gewaehlte Markierung, sonst die Zoom-Ansicht (hoechstens 60 s bzw. 6 Mio. Samples). Leertaste im Fenster spielt im Hauptfenster ab, die Wiedergabelinie laeuft mit.
 
-**Oszilloskop:**
-- Mausrad zoomt bis auf einzelne Samples; ein Teilbereich laesst sich mit der Maus aufziehen
-- Cursor A und B mit Zeit- und Pegelabstand
-- Huellkurve und Pulserkennung mit Statistik (Anzahl, Periode, Dauer, Rate, Tastgrad), z. B. fuer Heuschrecken
-- Bandpass ohne Zeitversatz (vorwaerts und rueckwaerts gefiltert). Ist "von" groesser oder gleich "bis", ist der Bandpass aus
-- Waehrend die Aufnahme spielt, laeuft die Wiedergabelinie mit
+**Oszilloskop** (wie ein Messgeraet: 10 Teilungen waagrecht, 8 senkrecht):
+- **Zeitbasis** in s/div, ms/div oder µs/div, **Amplitude** in FS/div (FS = Vollaussteuerung, mit dBFS), beide in 1-2-5-Stufen: Pfeile in der Leiste oder Mausrad (Zeitbasis, um den Mauszeiger) bzw. Strg+Mausrad (Amplitude). Umschalt+Mausrad oder der Schieber darunter verschiebt.
+- **Wiedergabe folgen** (Vorgabe an): laeuft die Wiedergabelinie aus dem Schirm, blaettert das Oszilloskop zur naechsten Seite. Laeuft nur die Ansicht im Hauptfenster weiter, bleiben Zeitbasis, Amplitude und Lage erhalten.
+- **Auto** (oder Doppelklick): Zeitbasis fuer den ganzen Ausschnitt, Amplitude nach dem Pegel ohne einzelne Knackser (99.9 %).
+- **AC-Kopplung** (Vorgabe an): zieht den Gleichanteil ab; viele Rekorder haben einen kleinen Versatz.
+- Teilbereich mit der Maus aufziehen (Spektrum und Pulse nur dort), Klick setzt Cursor A, dann B (Abstand und 1/dt).
+- Huellkurve und Pulserkennung mit Statistik (Anzahl, Periode, Dauer, Rate, Tastgrad), z. B. fuer Heuschrecken. Beide auf Wunsch: im Rauschen liefert die Schwelle sonst Scheinpulse.
+- Bandpass ohne Zeitversatz (vorwaerts und rueckwaerts gefiltert). Ist "von" groesser oder gleich "bis", ist der Bandpass aus.
 
-**Spektrum (Welch):**
-- FFT 256 bis 65536, sechs Fensterfunktionen, Ueberlappung, lineare oder logarithmische Frequenzachse
-- Kennwerte: Spitze, Band bei -3 und -10 dB, Quartile der Energie
-- Mit dem Flat-Top-Fenster sind die Pegel auf 0.1 dB genau
+**Spektrum** (Achse in dBFS: ein Sinus mit voller Aussteuerung = 0 dBFS):
+- **Ausschnitt gemittelt** (Welch ueber den Ausschnitt bzw. Teilbereich) oder **An Wiedergabe/Cursor**: Momentanspektrum an der Wiedergabeposition (beim Abspielen laufend) bzw. an Cursor A, mit **Spitzen halten**.
+- **Glaettung** 1/24 bis 1/3 Oktave (Vorgabe 1/12) nur fuer die Anzeige; FFT 256 bis 32768, sechs Fensterfunktionen, Dynamik, "Oben 0 dBFS" fuer eine feste Skala, lineare oder logarithmische Frequenzachse.
+- Kennwerte aus dem ungeglaetteten Spektrum: Spitze, Band bei -3 und -10 dB, Quartile der Energie; im Band, sonst ab 150 Hz (Brummen und Wind verdecken sonst die Stimme). Mit dem Flat-Top-Fenster sind die Pegel auf 0.1 dB genau.
 
-Pulse und Spektrum lassen sich kopieren und als CSV speichern.
+Messzeile (mit Spitze und Effektivwert in dBFS), Pulse und Spektrum lassen sich kopieren und als CSV speichern.
 
 ---
 
@@ -226,6 +228,14 @@ Annotationen, deren Audiodatei nicht geladen ist, behalten ihre Werte; die Statu
 - **Ablehnen**: X-Button → Annotation wird als falsch markiert
 - Der **Fortschrittsbalken** in der Dateiliste aktualisiert sich automatisch
 
+### Schnellkontrolle und Listenfilter
+Oben in der Erkennungsliste waehlt das Menue mit dem Filter-Symbol eine feste Vorlage: Alle, Offene, Sicher (ab 70 %), Mittel (40 bis 70 %), Unsicher (unter 40 %), Offen und unsicher (unter 50 %), Haeufige Arten (ab 5 Erkennungen), Einzelfunde (1 bis 2), Bestaetigte, Verworfene. Das Regler-Symbol daneben klappt die Einstellungen auf: Konfidenz von/bis, Erkennungen je Art von/bis (ganz rechts = beliebig), Status, Sortierung der Arten (Konfidenz, Haeufigkeit, Name). Die Kopfzeile zeigt "(von N)", solange ein Filter Erkennungen ausblendet.
+
+- **J** bestaetigt die gewaehlte Erkennung, **N** verwirft sie; danach springt AMSEL zur naechsten Erkennung, die zum Filter passt, und zeigt sie mit Vor- und Nachlauf. Leertaste spielt ab.
+- **Strg+Pfeil links/rechts** blaettert durch die gefilterten Erkennungen.
+- Mit Mehrfachauswahl (Strg+Klick) gelten J und N fuer alle gewaehlten, ohne Sprung.
+- Die Haeufigkeit zaehlt alle Erkennungen der Art in der Aufnahme, unabhaengig von Konfidenz und Status. Erkennungen ohne Konfidenz (manuell, PIROL-Episoden ohne Wert) fallen bei einem Konfidenzfilter weg.
+
 ---
 
 ## 8. Datei-Fortschrittsanzeige
@@ -254,6 +264,10 @@ Der Scan rechnet zuerst den sichtbaren Abschnitt und zeigt dessen Ergebnisse an,
 
 Unter Einstellungen → Tab "Analyse" → "Stille Abschnitte ueberspringen" laesst sich einstellen, ob leise Fenster ausgelassen werden (Vorgabe: aus, jedes Fenster wird gerechnet).
 
+**Standard-Vorfilter wie PIROL:** Einstellungen → Tab "Analyse", Vorgabe an. Vor dem Modell laeuft ein Hochpass 200 Hz (gegen Wind und Trittschall), danach wird jedes Fenster auf gleichen Pegel gebracht (Spitze 0.95; Perch behaelt seine eigene Normierung). Wirkt nur auf die Kopie fuer das Modell, nicht auf Anzeige, Wiedergabe oder Export. Gleich wie in PIROL, damit Erkennungen beider Programme vergleichbar sind.
+
+**Neues Fenster alle x Sekunden:** Einstellungen → Tab "Analyse". Vorgabe "Fensterlaenge": die Fenster (BirdNET 3 s, Perch 5 s) liegen aneinander. Mit 2 s, 1,5 s oder 1 s ueberlappen sie, wie bei Merlin und PIROL: ein Ruf an der Fenstergrenze liegt ganz in einem Fenster. Ueberlappende Treffer derselben Art und desselben Modells werden zu einer Erkennung ueber die ganze Spanne zusammengefasst, mit der hoechsten Konfidenz. Die Rechenzeit steigt mit Fenster durch Schritt (3 s mit 1 s Schritt: dreifach). Gilt fuer den ONNX-Scan, nicht fuer die Python-Bruecke.
+
 **Nachfrage vor dem Scan:** AMSEL zeigt, welche Erkennungen schon vorhanden sind (je Herkunft), und fragt nach dem Modell. Ein Scan ersetzt nur offene Erkennungen desselben Modells in derselben Datei; importierte, bearbeitete und Erkennungen anderer Modelle bleiben.
 
 **Grafikkarte (NVIDIA):** Einstellungen → Tab "Analyse" → "Auf der Grafikkarte rechnen". Braucht CUDA 13 und cuDNN 9 von NVIDIA (Anleitung im Dialog); AMSEL sucht sie selbst oder nimmt den Ordner aus "Waehlen...". "GPU pruefen" zeigt, worauf gerechnet wird. Fehlt etwas, rechnet AMSEL auf dem Prozessor und nennt den Grund. Gemessen: 30 Minuten Aufnahme rund 5 s statt 26 s.
@@ -267,6 +281,17 @@ Menue "Analyse" → "Stapelverarbeitung...": PIROL-Sessions, Aufnahmen und Sitta
 
 ### Artenuebersicht (viele Projekte)
 Menue "Analyse" → "Artenübersicht (viele Projekte)...": alle Arten aus mehreren Projekten, je Art bestaetigen oder verwerfen, nach Tag, Geraet und Ort. CSV-Export und Karte.
+
+### Artenlisten bearbeiten (Listeneditor)
+Menue "Analyse" → "Artenlisten bearbeiten..." (eigenes Fenster).
+
+- **Links** die eigenen Listen und die mitgelieferten (z. B. Schweizer Brutvoegel). Mitgelieferte lassen sich nur lesen; "Kopieren" macht daraus eine eigene. "Neu" legt eine leere an, "Importieren" liest eine Listendatei (z. B. aus PIROL oder dem Listen-Editor, auch mit mehreren Listen), "Ordner" oeffnet den Ordner der eigenen Listen, "Loeschen" entfernt eine eigene endgueltig (mit Rueckfrage).
+- **Mitte** die Liste in Arbeit: Name, Beschreibung, "Art hinzufuegen" (deutscher, englischer oder wissenschaftlicher Name, Vorschlaege aus der Artenliste von AMSEL), Suche in der Liste, Entfernen mit x. Ein Klick auf einen Vorschlag zeigt die Art in der Liste (auch wenn sie schon drin ist). Ungespeicherte Aenderungen sind mit * markiert; beim Wechseln oder Schliessen fragt AMSEL nach. Eine Liste braucht mindestens eine Art.
+- **Saison je Art** (Jahreszeitfilter): Klick auf "ganzjaehrig" bzw. den Zeitraum oder das Kalender-Symbol. Monate antippen (zusammenhaengende werden ein Zeitraum, auch ueber den Jahreswechsel) oder Zeitraeume tagesgenau eingeben, z. B. `04-20..08-31` oder `11..02`. Leer = ganzjaehrig.
+- **"Als Artfilter verwenden"** setzt die gespeicherte Liste als Artenset fuer Scan und Referenz-Downloads (gleich wie Einstellungen → Datenbank). "Filter aus" = alle Arten. **"Saison beim Scan beachten"** (Vorgabe an): eine Art der Liste wird ausserhalb ihrer Zeitraeume ausgefiltert. Massgebend ist das Datum der Erkennung: Datum und Zeit der Aufnahme (Metadaten, z. B. aus dem Dateinamen, PIROL oder von Hand) plus Zeit in der Aufnahme. Ohne Aufnahmedatum gilt die Art als in der Saison.
+- **Rechts "Gegen Aufnahme pruefen"**: stellt die Liste in Arbeit (auch ungespeichert) gegen die Erkennungen der aktiven Aufnahme oder des ganzen Projekts. Gruppen: erkannt, aber nicht auf der Liste (mit + direkt aufnehmen); auf der Liste, aber nur ausserhalb der Saison erkannt (Saison mit dem Kalender-Symbol anpassen); erkannt und auf der Liste; auf der Liste, aber nicht erkannt (mit x entfernen). Je Art Anzahl, bestaetigt/offen/verworfen und beste Konfidenz; Klick zeigt die beste Erkennung im Hauptfenster (bestaetigte zuerst), Leertaste im Hauptfenster spielt ab. "Verworfene zaehlen nicht": eine Art mit nur verworfenen Erkennungen gilt als nicht erkannt. Alte und neue wissenschaftliche Namen derselben Art werden zusammengefasst. Nach neuen Bestaetigungen "Neu pruefen".
+
+**Dateien und Austausch mit PIROL:** Jede eigene Liste ist eine Datei `Dokumente\AMSEL\species\listen\<id>.json` im gemeinsamen Artenlisten-Format v4 (wie PIROL). Zum Uebertragen die Datei in den Ordner `lists` von PIROL kopieren bzw. eine PIROL-Liste hier importieren. Felder, die AMSEL nicht kennt (Autor, Taxonomie, Artnamen, Notizen), bleiben beim Speichern erhalten. Die Listen bleiben bei einem Update von AMSEL erhalten.
 
 ### Modellvergleich
 Menue "Ansicht" → "Modellvergleich": stellt die Ergebnisse verschiedener Modelle (z. B. BirdNET und Perch) je Stelle nebeneinander, mit Artenuebersicht, CSV, Sonogramm und Karte nach Quelle.
@@ -420,6 +445,8 @@ Begrenzt den sichtbaren Frequenzbereich.
 ### Filter-Presets
 Filtereinstellungen koennen als benannte Presets gespeichert und geladen werden (Speichern-Symbol im Filter-Panel).
 
+Mitgeliefert (oben im Preset-Menue, nicht loeschbar, nur im Vogel-Modus): Vogelstimmen (1 bis 10 kHz), Tiefe Rufe/Eulen (150 Hz bis 4 kHz), Hohe Stimmen (4 bis 12 kHz), Rauschen daempfen (1 bis 12 kHz mit Spectral Gate). Ist "Bearbeitetes Material analysieren" an, gilt der Filter auch fuer den Scan: ein Bandpass blendet Arten ausserhalb des Bands aus.
+
 ---
 
 ## 14. Export
@@ -484,7 +511,7 @@ Einstellungen oeffnen: Menue "Extras" → "Einstellungen...".
 - Konfidenz-Schwelle
 - Spektrogramm-Parameter: FFT-Fenstergroesse, Hop-Groesse, Mel-Bins
 - Min./Max. Frequenz fuer Analyse
-- Grafikkarte, Scan im Hintergrund, Mehrkanal-Aufnahmen (Kapitel 9)
+- Grafikkarte, Scan im Hintergrund, Mehrkanal-Aufnahmen, neues Fenster alle x Sekunden (Kapitel 9)
 
 ### Tab: Datenbank
 - Referenz-Bibliothek Pfad
@@ -511,6 +538,9 @@ Einstellungen oeffnen: Menue "Extras" → "Einstellungen...".
 | Strg+Z | Rueckgaengig |
 | Strg+A | Alle Markierungen waehlen |
 | F2 | Markierung umbenennen |
+| J | Erkennung bestaetigen, weiter zur naechsten im Filter |
+| N | Erkennung verwerfen, weiter zur naechsten im Filter |
+| Strg + Pfeil links/rechts | Vorherige/naechste Erkennung im Filter |
 | Entf | Markierung loeschen |
 | S + Pfeil | Wiedergabe springen |
 
@@ -523,7 +553,7 @@ Einstellungen oeffnen: Menue "Extras" → "Einstellungen...".
 | `~/Documents/AMSEL/settings.json` | App-Einstellungen, Filter-Presets |
 | `~/Documents/AMSEL/models/` | ONNX-Modelle, Labels, Python-Skripte |
 | `~/Documents/AMSEL/references/` | Xeno-Canto Referenz-Sonogramme |
-| `~/Documents/AMSEL/species/` | species_master.json, region_sets.json |
+| `~/Documents/AMSEL/species/` | species_master.json, region_sets.json, `listen/` (eigene Artenlisten, Format v4) |
 | `~/Documents/AMSEL/kartencache/` | Zwischengespeicherte Kartenkacheln |
 | `~/Documents/AMSEL/perf.log` | Laufzeiten der Scans (wird ab 1 MB neu begonnen) |
 | `*.amsel.json` | Projektdatei (frei waehlbarer Speicherort) |

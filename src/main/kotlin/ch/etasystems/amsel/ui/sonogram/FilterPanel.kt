@@ -202,9 +202,23 @@ fun FilterPanel(
                             expanded = presetDropdownExpanded,
                             onDismissRequest = { presetDropdownExpanded = false }
                         ) {
+                            // Mitgelieferte Presets (nur Vogel-Modus: Bandpass-Werte im hoerbaren Bereich)
+                            if (!isBatMode) {
+                                for ((name, fest) in ch.etasystems.amsel.core.filter.FestePresets.ALLE) {
+                                    DropdownMenuItem(
+                                        text = { Text(name, style = MaterialTheme.typography.bodySmall) },
+                                        onClick = {
+                                            selectedPresetName = name
+                                            update(fest)
+                                            presetDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                                HorizontalDivider()
+                            }
                             if (presets.isEmpty()) {
                                 DropdownMenuItem(
-                                    text = { Text("Keine Presets", style = MaterialTheme.typography.bodySmall) },
+                                    text = { Text("Keine eigenen Presets", style = MaterialTheme.typography.bodySmall) },
                                     onClick = { presetDropdownExpanded = false },
                                     enabled = false
                                 )

@@ -172,6 +172,12 @@ data class AppSettings(
     val birdnetUseFiltered: Boolean = true,
     /** BirdNET: Fenster unter -50 dBFS ueberspringen. Aus = alle Fenster rechnen (noetig fuer leise Feldaufnahmen). */
     val birdnetSkipSilence: Boolean = false,
+    /** Scan: alle wieviel Sekunden ein neues Fenster startet. 0 = Fensterlaenge (kein Ueberlappen). */
+    val scanSchrittSek: Float = 0f,
+    /** Erkennung: Vorfilter wie PIROL (Hochpass 200 Hz, Fenster auf Spitze 0.95). Nur die Kopie fuer das Modell. */
+    val erkennungsVorfilter: Boolean = true,
+    /** Artfilter: Saison der Artenliste beachten (Art ausserhalb ihrer Zeitraeume wird ausgefiltert). */
+    val saisonBeachten: Boolean = true,
     /** Artenerkennung auf der NVIDIA-Grafikkarte (CUDA). Ohne Karte, GPU-Paket oder Bibliotheken: CPU. */
     val gpuInferenz: Boolean = false,
     /** Ordner mit cuDNN (und auf Wunsch CUDA) fuer die GPU. Leer = nur CUDA_PATH und PATH. */

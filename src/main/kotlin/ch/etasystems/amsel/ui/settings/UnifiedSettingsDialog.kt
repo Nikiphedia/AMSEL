@@ -103,6 +103,8 @@ fun UnifiedSettingsDialog(
     var confText by remember { mutableStateOf("%.2f".format(settings.birdnetMinConf)) }
     var birdnetUseFiltered by remember { mutableStateOf(settings.birdnetUseFiltered) }
     var birdnetSkipSilence by remember { mutableStateOf(settings.birdnetSkipSilence) }
+    var scanSchrittSek by remember { mutableStateOf(settings.scanSchrittSek) }
+    var erkennungsVorfilter by remember { mutableStateOf(settings.erkennungsVorfilter) }
     var gpuInferenz by remember { mutableStateOf(settings.gpuInferenz) }
     var gpuOrdner by remember { mutableStateOf(settings.gpuBibliothekOrdner) }
     var gpuZustand by remember { mutableStateOf(GpuInferenz.zustand) }
@@ -274,6 +276,10 @@ fun UnifiedSettingsDialog(
                             onBirdnetUseFilteredChanged = { birdnetUseFiltered = it },
                             birdnetSkipSilence = birdnetSkipSilence,
                             onBirdnetSkipSilenceChanged = { birdnetSkipSilence = it },
+                            scanSchrittSek = scanSchrittSek,
+                            onScanSchrittChanged = { scanSchrittSek = it },
+                            erkennungsVorfilter = erkennungsVorfilter,
+                            onErkennungsVorfilterChanged = { erkennungsVorfilter = it },
                             gpuInferenz = gpuInferenz,
                             onGpuInferenzChanged = { gpuInferenz = it },
                             gpuOrdner = gpuOrdner,
@@ -437,6 +443,8 @@ fun UnifiedSettingsDialog(
                             birdnetMinConf = conf,
                             birdnetUseFiltered = birdnetUseFiltered,
                             birdnetSkipSilence = birdnetSkipSilence,
+                            scanSchrittSek = scanSchrittSek,
+                            erkennungsVorfilter = erkennungsVorfilter,
                             gpuInferenz = gpuInferenz,
                             gpuBibliothekOrdner = gpuOrdner.trim().trim('"'),
                             mehrkanalAlle = mehrkanalAlle,

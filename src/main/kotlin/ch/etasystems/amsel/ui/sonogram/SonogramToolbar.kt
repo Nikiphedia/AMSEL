@@ -100,6 +100,10 @@ fun SonogramToolbar(
     // Artenuebersicht ueber viele Projekte
     onArten: () -> Unit = {},
     artenOffen: Boolean = false,
+    /** Signal-Fenster (Oszilloskop, Spektrum) offen: Reiter "Signal" markiert */
+    signalOffen: Boolean = false,
+    onListen: () -> Unit = {},
+    listenOffen: Boolean = false,
     // Report (U4)
     onExportReport: () -> Unit = {},
     // Arten-CSV (AP-4)
@@ -198,6 +202,7 @@ fun SonogramToolbar(
                 Eintrag("Scan (BirdNET)...", kurz = "F5", enabled = hasAudio, zu = zu, onClick = onDetectEvents)
                 Eintrag("Stapelverarbeitung...", haken = stapelOffen, zu = zu, onClick = onStapel)
                 Eintrag("Artenübersicht (viele Projekte)...", haken = artenOffen, zu = zu, onClick = onArten)
+                Eintrag("Artenlisten bearbeiten...", haken = listenOffen, zu = zu, onClick = onListen)
                 HorizontalDivider()
                 Eintrag("Referenz-Sonogramme laden", enabled = hasAudio && hasActiveAnnotation, zu = zu, onClick = onSearch)
                 Eintrag("Referenz-Zeitachse koppeln", enabled = hasSelectedReference, haken = isSyncMode, zu = zu, onClick = onSync)
@@ -250,8 +255,8 @@ fun SonogramToolbar(
                 // Oszilloskop und Spektrum der Auswahl (bzw. Markierung oder Ansicht)
                 Reiter(
                     "Signal",
-                    gewaehlt = selectedTab == 3, aktiv = false,
-                    onClick = { onTabSelected(if (selectedTab == 3) -1 else 3) },
+                    gewaehlt = signalOffen, aktiv = false,
+                    onClick = { onTabSelected(3) },  // oeffnet bzw. schliesst das Signal-Fenster
                     onDoppelklick = {}
                 )
             }
