@@ -167,6 +167,7 @@ fun ZoomedCanvas(
     val currentActiveId by rememberUpdatedState(activeAnnotationId)
     val currentViewStart by rememberUpdatedState(viewStartSec)
     val currentViewEnd by rememberUpdatedState(viewEndSec)
+    val currentSpectrogram by rememberUpdatedState(spectrogramData)
     // Volume-Editing: dynamische Werte fuer pointerInput-Lambdas
     val currentVolumePoints by rememberUpdatedState(volumePoints)
     val currentOnVolumeAdd by rememberUpdatedState(onVolumeAddPoint)
@@ -357,19 +358,22 @@ fun ZoomedCanvas(
                     }
                 } else if (annotations.isNotEmpty() && spectrogramData != null) {
                     detectTapGestures { offset ->
+                        // Aktuelle Ansicht lesen: der Handler startet nur bei Aenderung seiner Schluessel neu,
+                        // nach Zoom/Scroll traf der Klick sonst die Zeit der alten Ansicht
+                        val spektrogramm = currentSpectrogram ?: return@detectTapGestures
                         val plotWidth = size.width - axisLeft
                         val plotHeight = size.height - axisBottom
-                        val duration = viewEndSec - viewStartSec
+                        val duration = currentViewEnd - currentViewStart
 
-                        val clickTimeSec = viewStartSec + ((offset.x - axisLeft) / plotWidth) * duration
+                        val clickTimeSec = currentViewStart + ((offset.x - axisLeft) / plotWidth) * duration
                         // Inverse Mel-Mapping: Pixel-Y -> Hz
                         // Das Bitmap ist immer in Mel-Bins, daher gleiche Zuordnung in beiden Modi
-                        val melMin = MelFilterbank.hzToMel(spectrogramData.fMin)
-                        val melMax = MelFilterbank.hzToMel(spectrogramData.fMax)
+                        val melMin = MelFilterbank.hzToMel(spektrogramm.fMin)
+                        val melMax = MelFilterbank.hzToMel(spektrogramm.fMax)
                         val clickMel = melMax - (offset.y / plotHeight) * (melMax - melMin)
                         val clickFreqHz = MelFilterbank.melToHz(clickMel)
 
-                        val clicked = annotations.find { ann ->
+                        val clicked = currentAnnotations.find { ann ->
                             clickTimeSec in ann.startTimeSec..ann.endTimeSec &&
                             clickFreqHz in ann.lowFreqHz..ann.highFreqHz
                         }
@@ -394,17 +398,18 @@ fun ZoomedCanvas(
                         if (btn != androidx.compose.ui.input.pointer.PointerButton.Secondary) continue
 
                         change.consume()
+                        val spektrogramm = currentSpectrogram ?: continue
                         val offset = change.position
                         val plotWidth = size.width - axisLeft
                         val plotHeight = size.height - axisBottom
-                        val duration = viewEndSec - viewStartSec
+                        val duration = currentViewEnd - currentViewStart
                         if (duration <= 0f || plotWidth <= 0f) continue
-                        val clickTimeSec = viewStartSec + ((offset.x - axisLeft) / plotWidth) * duration
-                        val melMin = MelFilterbank.hzToMel(spectrogramData.fMin)
-                        val melMax = MelFilterbank.hzToMel(spectrogramData.fMax)
+                        val clickTimeSec = currentViewStart + ((offset.x - axisLeft) / plotWidth) * duration
+                        val melMin = MelFilterbank.hzToMel(spektrogramm.fMin)
+                        val melMax = MelFilterbank.hzToMel(spektrogramm.fMax)
                         val clickMel = melMax - (offset.y / plotHeight) * (melMax - melMin)
                         val clickFreqHz = MelFilterbank.melToHz(clickMel)
-                        val clicked = annotations.find { ann ->
+                        val clicked = currentAnnotations.find { ann ->
                             clickTimeSec in ann.startTimeSec..ann.endTimeSec &&
                             clickFreqHz in ann.lowFreqHz..ann.highFreqHz
                         }
@@ -595,7 +600,8 @@ fun ZoomedCanvas(
                         textLayoutResult = text,
                         topLeft = Offset(
                             axisLeft + plotWidth - text.size.width - 4f,
-                            (y - text.size.height / 2f).coerceIn(0f, plotHeight - text.size.height)
+                            // Ansicht niedriger als die Beschriftung (beim Verkleinern): Obergrenze nicht unter 0, sonst Absturz
+                            (y - text.size.height / 2f).coerceIn(0f, (plotHeight - text.size.height).coerceAtLeast(0f))
                         )
                     )
                 }
@@ -708,7 +714,7 @@ fun ZoomedCanvas(
 
                 // Position: am unteren Rand des Plot-Bereichs, zentriert auf Cursor-X
                 val overlayX = (hover.x - measured.size.width / 2f)
-                    .coerceIn(axisLeft, axisLeft + plotWidth - measured.size.width)
+                    .coerceIn(axisLeft, (axisLeft + plotWidth - measured.size.width).coerceAtLeast(axisLeft))
                 val overlayY = plotHeight - measured.size.height - 4f
 
                 // Hintergrund-Box

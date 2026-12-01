@@ -258,9 +258,7 @@ fun CompareScreen(
     DragDropHandler(
         awtWindow = awtWindow,
         onImportAudioFiles = { files ->
-            for (file in files) {
-                viewModel.importAudio(file)
-            }
+            if (files.size == 1) viewModel.importAudio(files.first()) else viewModel.importMultipleAudioFiles(files)
         },
         onImportCompare = viewModel::importCompareFile,
         onImportImage = viewModel::importSonogramImage,

@@ -225,13 +225,25 @@ class SpectrogramManager(
      * Billige Viewport-Aktualisierung — nur Koordinaten + debounced Recompute.
      * Fuer Button-getriggerte Aenderungen (Timeline-Klick etc.).
      */
+    /**
+     * Ansicht in die Datei klemmen, mindestens 0.1 s breit (bei kuerzerer Datei: ganze Datei).
+     * Der Anfang bleibt so weit vor dem Ende, dass die Mindestbreite Platz hat; vorher lag die
+     * Untergrenze fuer das Ende am Dateiende hinter der Dauer und coerceIn warf (Zoom am Ende,
+     * Sprung in die letzten 100 ms, Ansicht folgt der Wiedergabe).
+     */
+    internal fun sichtbarerBereich(startSec: Float, endSec: Float, duration: Float): Pair<Float, Float> {
+        val breite = minOf(0.1f, duration)
+        val start = (if (startSec.isNaN()) 0f else startSec).coerceIn(0f, duration - breite)
+        val end = (if (endSec.isNaN()) duration else endSec).coerceIn(start + breite, duration)
+        return start to end
+    }
+
     fun updateViewRange(startSec: Float, endSec: Float) {
         val s = _state.value
         val duration = s.totalDurationSec
         if (duration <= 0f) return
 
-        val start = startSec.coerceIn(0f, duration)
-        val end = endSec.coerceIn(start + 0.1f, duration)
+        val (start, end) = sichtbarerBereich(startSec, endSec, duration)
 
         _state.update { it.copy(viewStartSec = start, viewEndSec = end) }
         onStateChanged()
@@ -248,8 +260,7 @@ class SpectrogramManager(
         val duration = s.totalDurationSec
         if (duration <= 0f) return
 
-        val start = startSec.coerceIn(0f, duration)
-        val end = endSec.coerceIn(start + 0.1f, duration)
+        val (start, end) = sichtbarerBereich(startSec, endSec, duration)
 
         zoomDebounceJob?.cancel()
         _state.update { it.copy(viewStartSec = start, viewEndSec = end) }
@@ -315,8 +326,7 @@ class SpectrogramManager(
 
         val s = _state.value
         val duration = s.totalDurationSec
-        val start = startSec.coerceIn(0f, duration)
-        val end = endSec.coerceIn(start + 0.1f, duration)
+        val (start, end) = sichtbarerBereich(startSec, endSec, duration)
 
         _state.update { it.copy(viewStartSec = start, viewEndSec = end) }
         onStateChanged()

@@ -601,10 +601,17 @@ class CompareViewModel {
     /** Gibt die Liste aller gecachten Arten zurueck — delegiert an ClassificationManager */
     fun getReferenceSpeciesList(): List<String> = classificationManager.getReferenceSpeciesList()
 
+    /**
+     * Aufnahmen des offenen Projekts, die beim Laden nicht gefunden wurden (verschoben, Laufwerk fehlt).
+     * Sie bleiben beim Speichern im Projekt, sonst gingen ihr Eintrag und ihre Metadaten verloren.
+     */
+    private val fehlendeAudioIds = java.util.Collections.synchronizedSet(HashSet<String>())
+
     fun closeFile() {
         playbackManager.reset()
         // Offenes Projekt speichern bevor wir schliessen
         autoSaveProject()
+        fehlendeAudioIds.clear()
         // lastProjectPath leeren
         projectManager.clearLastProjectPath()
         // Audio-State aufraumen (inkl. PCM-Cache)
@@ -656,7 +663,7 @@ class CompareViewModel {
                 },
                 gestoerteKanaele = fileState.gestoerteKanaele
             )
-        }
+        } + vorhanden?.audioFiles.orEmpty().filter { it.id in fehlendeAudioIds && it.id !in loadedFiles }
 
         val project = AmselProject(
             version = 2,
@@ -714,6 +721,12 @@ class CompareViewModel {
 
                 playbackManager.stopPlayback()
 
+                // Ist schon etwas offen: erst schliessen (speichert ein offenes Projekt). Sonst blieben
+                // dessen Aufnahmen geladen, seine Aenderungen gingen verloren und der naechste Autosave
+                // schriebe fremde Aufnahmen in dieses Projekt (wie stapelLaden)
+                val offen = audioManager.state.value.loadedFiles.isNotEmpty() || projectManager.state.value.projectFile != null
+                if (offen) withContext(Dispatchers.Main) { closeFile() }
+
                 for ((index, audioRef) in audioRefs.withIndex()) {
                     // Audio-Datei suchen: neben Projekt, dann in audio/ Unterordner
                     val beside = File(projectFile.parentFile, audioRef.originalFileName)
@@ -723,6 +736,7 @@ class CompareViewModel {
                         inSubdir.exists() -> inSubdir
                         else -> {
                             System.err.println("[ViewModel] Audio nicht gefunden: ${audioRef.originalFileName}")
+                            fehlendeAudioIds += audioRef.id
                             continue
                         }
                     }
@@ -750,6 +764,10 @@ class CompareViewModel {
 
                 // Projekt-State setzen
                 projectManager.setProjectLoaded(projectFile, project.auditLog)
+                if (fehlendeAudioIds.isNotEmpty()) {
+                    val namen = audioRefs.filter { it.id in fehlendeAudioIds }.joinToString(", ") { it.originalFileName }
+                    _localState.update { it.copy(statusText = "Nicht gefunden (bleibt im Projekt): $namen") }
+                }
             } catch (e: Exception) {
                 _localState.update { it.copy(statusText = "Projekt-Fehler: ${e.message}") }
             }
@@ -783,6 +801,12 @@ class CompareViewModel {
 
     /** Wechselt zur angegebenen Audio-Datei und berechnet Spektrogramm neu. */
     fun switchAudioFile(fileId: String, danach: (() -> Unit)? = null) {
+        // Der Scan liest je Abschnitt Audio und Datei-Id der aktiven Datei: ein Wechsel mitten im Scan
+        // las die restlichen Abschnitte aus der anderen Datei und legte alle Treffer dort an
+        if (fileId != audioManager.state.value.activeFile?.fileId && classificationManager.scanLaeuft()) {
+            _localState.update { it.copy(statusText = "Scan läuft: Datei erst nach dem Scan wechseln") }
+            return
+        }
         val fileState = audioManager.switchActiveFile(fileId) ?: return
         playbackManager.stopPlayback()
         scope.launch {
@@ -810,9 +834,10 @@ class CompareViewModel {
                         initialViewEnd = end
                     )
                 } else if (pcmCache != null) {
-                    val overviewSeg = pcmCache.readRange(0f, fileState.durationSec)
+                    // Blockweise wie beim Import: die ganze Datei auf einmal (1 h bei 48 kHz ~1.4 GB)
+                    // lief bei langen Aufnahmen in OutOfMemory, "Wechsle Datei..." blieb stehen
                     val overview = ch.etasystems.amsel.core.spectrogram.ChunkedSpectrogram
-                        .computeOverview(overviewSeg, targetFrames = 4000, maxFreqHz = maxFreqHz)
+                        .computeOverview(pcmCache, targetFrames = 4000, maxFreqHz = maxFreqHz)
                     val end = fileState.sliceManager?.slices?.firstOrNull()?.endSec
                         ?: fileState.durationSec.coerceAtMost(INITIAL_ZOOM_DURATION_SEC)
                     val zoomedSeg = pcmCache.readRange(0f, end)
@@ -888,6 +913,10 @@ class CompareViewModel {
 
     /** Entfernt eine Audio-Datei aus dem Projekt. */
     fun removeAudioFile(fileId: String) {
+        if (classificationManager.scanLaeuft()) {
+            _localState.update { it.copy(statusText = "Scan läuft: Datei erst nach dem Scan entfernen") }
+            return
+        }
         audioManager.removeFile(fileId)
         // Falls noch Dateien uebrig: Spektrogramm der neuen aktiven Datei laden
         val newActive = audioManager.state.value.activeFile
@@ -1053,11 +1082,34 @@ class CompareViewModel {
     /** Stapel: Name der geladenen Datei, oder null. */
     fun stapelDateiName(): String? = audioManager.state.value.activeFile?.audioFile?.name
 
-    /** Stapel: [modellDatei] aktivieren (wie in der Nachfrage), ganze Datei scannen, warten. */
-    suspend fun stapelScan(modellDatei: String, auchAeltereScans: Boolean) {
+    /**
+     * Stapel: [modellDatei] aktivieren (wie in der Nachfrage), jede geladene Datei ganz scannen, warten.
+     * Der Scan arbeitet auf der aktiven Datei; bei mehreren (PIROL-Session mit Segmenten) wird darum
+     * nacheinander jede aktiv gemacht. Vorher wurde nur die zuletzt geladene gescannt.
+     * @return Namen der Dateien, die nicht gewechselt werden konnten (nicht gescannt)
+     */
+    suspend fun stapelScan(modellDatei: String, auchAeltereScans: Boolean): List<String> {
         val s = SettingsStore.load()
         if (s.activeModelFilename != modellDatei) SettingsStore.save(s.copy(activeModelFilename = modellDatei))
-        classificationManager.scanUndWarten(auchAeltereScans)
+        val dateien = audioManager.state.value.loadedFiles
+        if (dateien.size <= 1) {
+            classificationManager.scanUndWarten(auchAeltereScans)
+            return emptyList()
+        }
+        val ausgelassen = ArrayList<String>()
+        for ((id, datei) in dateien) {
+            if (audioManager.state.value.activeFile?.fileId != id) {
+                val fertig = CompletableDeferred<Unit>()
+                withContext(Dispatchers.Main) { switchAudioFile(id) { fertig.complete(Unit) } }
+                withTimeoutOrNull(120_000) { fertig.await() }
+                if (audioManager.state.value.activeFile?.fileId != id || !fertig.isCompleted) {
+                    ausgelassen += datei.audioFile.name
+                    continue
+                }
+            }
+            classificationManager.scanUndWarten(auchAeltereScans)
+        }
+        return ausgelassen
     }
 
     /**
@@ -1107,10 +1159,23 @@ class CompareViewModel {
     }
 
     /** Importiert mehrere Audio-Dateien sequenziell. */
+    /**
+     * Mehrere Audiodateien nacheinander laden (Drag & Drop). Je Datei ein eigener Start liefe parallel:
+     * alle hielten sich fuer die erste Datei, aktive Datei und Spektrogramm konnten von verschiedenen
+     * Dateien stammen. Liegt neben der ersten Datei ihr Projekt, wird es geoeffnet wie bei importAudio.
+     */
     fun importMultipleAudioFiles(files: List<File>) {
         playbackManager.stopPlayback()
         scope.launch {
-            for (file in files) {
+            for ((i, file) in files.withIndex()) {
+                if (i == 0 && audioManager.isFirstFile()) {
+                    val vorhanden = projectManager.vorhandenesProjektFuer(file)
+                    if (vorhanden != null) {
+                        _localState.update { it.copy(statusText = "Öffne vorhandenes Projekt: ${vorhanden.name}...") }
+                        loadProjectSuspend(vorhanden)
+                        continue
+                    }
+                }
                 importAudioSuspend(file)
             }
         }

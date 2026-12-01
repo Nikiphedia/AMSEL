@@ -362,7 +362,7 @@ object ReportExporter {
             content.setFont(fontRegular, 7f)
             content.beginText()
             content.newLineAtOffset(margin, margin / 2)
-            content.showText("Erstellt mit AMSEL v0.0.7 — $now")
+            content.showText("Erstellt mit AMSEL v${ch.etasystems.amsel.core.AppVersion.nummer} — $now")
             content.endText()
 
             content.close()

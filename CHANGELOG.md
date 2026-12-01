@@ -10,6 +10,16 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
 ### Fehlerbehebungen
 - Bild-Export schrieb als Version "0.0.4" in die PNG-Metadaten; die Nummer kommt jetzt aus dem Build
+- PDF-Fusszeile schrieb fest "AMSEL v0.0.7"
+- Absturz in der Zoom-Ansicht (Lautstaerke-Modus, niedrige Ansicht), im Signal-Tab (sehr niedriges Fenster), beim Zoomen oder Springen an das Dateiende; danach folgte die Ansicht der Wiedergabe nicht mehr
+- Projekt oeffnen, waehrend ein anderes offen ist: das offene wird jetzt erst gespeichert und geschlossen (vorher blieben seine Aufnahmen geladen und landeten im neuen Projekt)
+- Fehlt beim Oeffnen eine Aufnahme des Projekts, bleibt ihr Eintrag samt Datum, Zeit und Position im Projekt; die Statuszeile nennt sie
+- Waehrend eines Scans laesst sich die Datei nicht mehr wechseln oder entfernen (der Scan las sonst die restlichen Abschnitte aus der anderen Datei)
+- Stapel scannt bei einer PIROL-Session mit mehreren Segmenten jedes Segment, nicht nur das zuletzt geladene
+- Mehrere Audiodateien per Drag & Drop werden nacheinander geladen statt gleichzeitig
+- Dateiwechsel rechnet die Uebersicht blockweise (lange Aufnahmen liefen in einen Speicherfehler)
+- Klick auf eine Markierung nach Zoomen oder Verschieben traf die Zeit der vorigen Ansicht
+- Einstellungen werden atomar gespeichert; eine nicht lesbare settings.json wird als settings.json.defekt gesichert statt still durch Vorgaben ersetzt
 - PIROL-Tabellen: eine Erkennung ohne Konfidenz (erste Episode eines Clusters) lief als manuelle Markierung und fehlte auf der Karte, in der Arten-CSV und im Modellvergleich
 
 ## [0.0.11] — 2026-11-30

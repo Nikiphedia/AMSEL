@@ -126,6 +126,9 @@ class ClassificationManager(
     /** Job des aktuellen Scans (fuer Abbruch bei Neustart) */
     private var backgroundScanJob: Job? = null
 
+    /** true, solange ein Scan rechnet (beide Phasen). Er liest Audio und Datei-Id der aktiven Datei. */
+    fun scanLaeuft(): Boolean = backgroundScanJob?.isActive == true
+
     data class State(
         val isSearching: Boolean = false,
         val searchProgress: Float = 0f,

@@ -300,7 +300,10 @@ object SettingsStore {
     @Volatile
     private var cache: Cached? = null
 
-    fun load(): AppSettings {
+    /** Laden und Speichern nacheinander: sonst las ein Thread eine halb geschriebene Datei. */
+    private val sperre = Any()
+
+    fun load(): AppSettings = synchronized(sperre) {
         val file = settingsFile
         val lastModified = file.lastModified()  // 0 wenn Datei fehlt
         cache?.let { if (it.lastModified == lastModified) return it.settings }
@@ -312,16 +315,30 @@ object SettingsStore {
                 AppSettings()
             }
         } catch (_: Exception) {
-            AppSettings()
+            // Datei nicht lesbar (z.B. Tippfehler beim Bearbeiten von Hand): Kopie ablegen, bevor das
+            // naechste save() sie ueberschreibt, und mit dem letzten guten Stand weiterarbeiten.
+            // Vorher wurden still die Vorgaben genommen und spaeter gespeichert: alles samt API-Key weg.
+            try {
+                file.copyTo(File(file.parentFile, file.name + ".defekt"), overwrite = true)
+            } catch (_: Exception) { }
+            cache?.settings ?: AppSettings()
         }
         cache = Cached(settings, lastModified)
         return settings
     }
 
-    fun save(settings: AppSettings) {
+    fun save(settings: AppSettings) = synchronized(sperre) {
         try {
             val file = settingsFile
-            file.writeText(json.encodeToString(AppSettings.serializer(), settings))
+            // Erst in eine Zwischendatei, dann ersetzen: eine abgebrochene Schreibung hinterlaesst keine halbe Datei
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(json.encodeToString(AppSettings.serializer(), settings))
+            try {
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
             cache = Cached(settings, file.lastModified())
         } catch (_: Exception) {
             // Stille Fehlerbehandlung — Settings sind nicht kritisch

@@ -274,7 +274,7 @@ class PlaybackManager(
         if (memoAktiv) return
 
         val currentPos = audioPlayer.positionSec.value
-        val newPos = (currentPos + deltaSec).coerceIn(0f, totalDurationSec - 0.1f)
+        val newPos = (currentPos + deltaSec).coerceIn(0f, (totalDurationSec - 0.1f).coerceAtLeast(0f))  // Datei < 0.1 s: sonst warf coerceIn
 
         // Audio-Segment ab neuer Position bis Ende laden
         val rohSeg = if (audioSegment != null) {

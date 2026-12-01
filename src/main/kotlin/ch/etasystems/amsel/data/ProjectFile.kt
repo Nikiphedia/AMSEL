@@ -119,7 +119,9 @@ object ProjectStore {
      * daneben gelegt: die Sicherung zeigt also den Stand vor Beginn der Sitzung, nicht den vor
      * der letzten Aenderung. Geschrieben wird in eine Hilfsdatei, die dann die Projektdatei
      * ersetzt; ein Abbruch mitten im Schreiben hinterlaesst so keine halbe Projektdatei.
+     * Nur ein Aufruf zugleich: alle schreiben dieselbe Hilfsdatei (UI, Autosave-Timer, Import).
      */
+    @Synchronized
     fun save(project: AmselProject, projectFile: File) {
         val updated = project.copy(
             metadata = project.metadata.copy(lastModifiedAt = System.currentTimeMillis())

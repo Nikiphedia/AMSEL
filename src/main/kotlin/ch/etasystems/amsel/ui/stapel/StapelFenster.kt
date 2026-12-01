@@ -235,7 +235,8 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                             antwort.modellDatei == null -> teile += "Scan übersprungen"
                             else -> {
                                 z.meldung = "scannen (${ScanHerkunft.artFuerDatei(antwort.modellDatei)})..."
-                                viewModel.stapelScan(antwort.modellDatei, antwort.auchAeltere)
+                                val ausgelassen = viewModel.stapelScan(antwort.modellDatei, antwort.auchAeltere)
+                                if (ausgelassen.isNotEmpty()) teile += "nicht gescannt: ${ausgelassen.joinToString(", ")}"
                                 gescannt = true
                                 teile += "gescannt mit ${modelle.firstOrNull { it.filename == antwort.modellDatei }?.let { ch.etasystems.amsel.ui.compare.modellBezeichnung(it, modelle) } ?: antwort.modellDatei}"
                             }

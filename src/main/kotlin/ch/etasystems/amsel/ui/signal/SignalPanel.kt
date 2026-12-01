@@ -447,6 +447,8 @@ private fun DrawScope.zeichneOszilloskop(
     val w = size.width; val h = size.height
     val unten = 14f  // Platz fuer Zeitachse
     val hoehe = h - unten
+    // Fenster so niedrig, dass kein Platz fuer die Kurve bleibt: nichts zeichnen (coerceIn(0f, hoehe) warf)
+    if (w <= 0f || hoehe <= 0f || bis <= von) return
     val mitteY = hoehe / 2
     fun xVon(t: Double) = ((t - von) / (bis - von) * w).toFloat()
     // Gitter
