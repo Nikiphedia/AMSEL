@@ -114,7 +114,7 @@ object GpuInferenz {
     /** Meldet CUDA in [opts] an. */
     fun cudaAnmelden(opts: OrtSession.SessionOptions, wunsch: InferenzWunsch): Anmeldung {
         if (OrtProvider.CUDA !in OrtEnvironment.getAvailableProviders()) {
-            return Anmeldung("Dieser Build enthaelt kein GPU-Paket von ONNX Runtime", null)
+            return Anmeldung("Dieser Build enthält kein GPU-Paket von ONNX Runtime", null)
         }
         val dateien = bibliotheken(suchOrdner(wunsch.bibliothekOrdner, System.getenv("CUDA_PATH")))
         if (dateien.none { it.name.lowercase().startsWith("cudnn64_") } && wunsch.bibliothekOrdner.isNotBlank()) {
@@ -131,7 +131,7 @@ object GpuInferenz {
             Anmeldung(null, cuda)
         } catch (e: Exception) {
             cuda?.close()
-            Anmeldung("CUDA laesst sich nicht anmelden: ${e.message}", null)
+            Anmeldung("CUDA lässt sich nicht anmelden: ${e.message}", null)
         }
     }
 }

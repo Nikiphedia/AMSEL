@@ -60,7 +60,7 @@ class KanalUndHerkunftTest {
 
     @Test
     fun `Hinweis nennt gestoerte Kanaele`() {
-        assertEquals("  -  Kanal 3 von 4 (Kanal 2 gestoert)", kanalHinweis(3, 4, listOf(2)))
+        assertEquals("  -  Kanal 3 von 4 (Kanal 2 gestört)", kanalHinweis(3, 4, listOf(2)))
         assertEquals("  -  Kanal 3 von 4", kanalHinweis(3, 4, emptyList()))
         assertEquals("", kanalHinweis(0, 1, listOf(2)))
     }

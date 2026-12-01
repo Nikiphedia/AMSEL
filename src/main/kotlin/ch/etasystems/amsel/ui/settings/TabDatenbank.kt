@@ -92,7 +92,7 @@ internal fun TabDatenbank(
     Spacer(Modifier.height(12.dp))
 
     // === REGION & QUALITAET (Card) ===
-    SectionCard(title = "Region & Qualitaet") {
+    SectionCard(title = "Region & Qualität") {
         var regionSetExpanded by remember { mutableStateOf(false) }
         ExposedDropdownMenuBox(
             expanded = regionSetExpanded,
@@ -136,7 +136,7 @@ internal fun TabDatenbank(
 
         Spacer(Modifier.height(8.dp))
 
-        Text("Qualitaet Download", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        Text("Qualität Download", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             qualityOrder.forEach { q ->
                 FilterChip(
@@ -147,7 +147,7 @@ internal fun TabDatenbank(
             }
         }
 
-        Text("Qualitaet Anzeige", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        Text("Qualität Anzeige", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             qualityOrder.forEach { q ->
                 FilterChip(
@@ -305,7 +305,7 @@ internal fun TabDatenbank(
         }
 
         Text(
-            "${selectedSpecies.size} von ${allSpecies.size} Arten ausgewaehlt",
+            "${selectedSpecies.size} von ${allSpecies.size} Arten ausgewählt",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         )
@@ -354,7 +354,7 @@ internal fun TabDatenbank(
                 onCheckedChange = { downloadAll = it },
                 enabled = !downloadProgress.isRunning
             )
-            Text("Alle verfuegbaren Aufnahmen (empfohlen)", style = MaterialTheme.typography.bodySmall)
+            Text("Alle verfügbaren Aufnahmen (empfohlen)", style = MaterialTheme.typography.bodySmall)
         }
 
         if (!downloadAll) {
@@ -414,7 +414,7 @@ internal fun TabDatenbank(
     // === AUDIO-REFERENZEN (Card) ===
     SectionCard(title = "Audio-Referenzen") {
         Text(
-            "Laedt MP3-Dateien von Xeno-Canto fuer Offline-Wiedergabe. " +
+            "Lädt MP3-Dateien von Xeno-Canto für Offline-Wiedergabe. " +
                 "Artenset: ${currentSet?.nameDe ?: "Alle Arten"}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)

@@ -237,7 +237,7 @@ fun SignalPanel(
             Zahl(bandVonText, { bandVonText = it }, "von kHz")
             Zahl(bandBisText, { bandBisText = it }, "bis kHz")
             if (bandAn && bandVerkehrt) Text("von >= bis: Band aus", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFA000))
-            Haken("Huellkurve", huelleAn) { huelleAn = it }
+            Haken("Hüllkurve", huelleAn) { huelleAn = it }
             Zahl(huelleMsText, { huelleMsText = it }, "ms")
             Haken("Pulse", pulseAn) { pulseAn = it }
             Zahl(schwelleText, { schwelleText = it }, "dB")
@@ -245,7 +245,7 @@ fun SignalPanel(
             VerticalDivider(modifier = Modifier.height(18.dp))
             Auswahl("FFT", fftGroesse.toString(), listOf(256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536).map { it.toString() to { fftGroesse = it } })
             Auswahl("Fenster", fenster.anzeige, SpektrumFenster.entries.map { it.anzeige to { fenster = it } })
-            Auswahl("Ueberlappung", "${(ueberlappung * 100).toInt()} %", listOf(0.0, 0.5, 0.75, 0.875).map { "${(it * 100).toInt()} %" to { ueberlappung = it } })
+            Auswahl("Überlappung", "${(ueberlappung * 100).toInt()} %", listOf(0.0, 0.5, 0.75, 0.875).map { "${(it * 100).toInt()} %" to { ueberlappung = it } })
             Auswahl("Dynamik", "${dbBereich.toInt()} dB", listOf(40.0, 60.0, 80.0, 100.0, 120.0).map { "${it.toInt()} dB" to { dbBereich = it } })
             Haken("log f", logFrequenz) { logFrequenz = it }
             TextButton(onClick = onClose, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Schliessen") }
@@ -368,7 +368,7 @@ fun SignalPanel(
                 contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Spektrum CSV") }
         }
         Text(
-            "Oszilloskop: Rad = Zeitzoom, Umschalt+Rad = verschieben, Strg+Rad = Amplitude, Ziehen = Teilbereich, Klick = Cursor A/B, Doppelklick = zuruecksetzen. Spektrum: Rad = Frequenzzoom, Doppelklick = ganz.",
+            "Oszilloskop: Rad = Zeitzoom, Umschalt+Rad = verschieben, Strg+Rad = Amplitude, Ziehen = Teilbereich, Klick = Cursor A/B, Doppelklick = zurücksetzen. Spektrum: Rad = Frequenzzoom, Doppelklick = ganz.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp), maxLines = 1
         )

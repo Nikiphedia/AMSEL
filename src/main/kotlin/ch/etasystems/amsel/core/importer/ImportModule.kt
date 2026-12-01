@@ -88,7 +88,7 @@ object AmselProjektModul : ImportModul {
     override val nimmtAn = "Projektdatei *.amsel.json"
     override fun plane(pfad: File): ImportPlan? {
         if (!pfad.isFile || !pfad.name.lowercase().endsWith(".amsel.json")) return null
-        return ImportPlan(name, "Projekt ${pfad.name} oeffnen", listOf(ImportSchritt.ProjektOeffnen(pfad)))
+        return ImportPlan(name, "Projekt ${pfad.name} öffnen", listOf(ImportSchritt.ProjektOeffnen(pfad)))
     }
 }
 
@@ -176,7 +176,7 @@ object PirolSessionModul : ImportModul {
         }
         val anzahlVarianten = varianten.count { it.id != null }
         if (anzahlVarianten > 0 && vorschlag?.id == null) hinweise += "$anzahlVarianten Rescan-Variante(n) vorhanden: vorgeschlagen ist das Original"
-        if ("memos" in vorhanden) hinweise += "Sprach-Memos: abspielen ueber den Knopf Memo in der Annotationsliste"
+        if ("memos" in vorhanden) hinweise += "Sprach-Memos: abspielen über den Knopf Memo in der Annotationsliste"
         // Session-Memos ohne Lage auf der Aufnahme (keine Aufnahme lief) schreibt PIROL nicht in die Tabelle
         val ohneZeit = memosOhneZeit(lies(MEMOS))
         if (ohneZeit > 0) hinweise += "$ohneZeit Session-Memo(s) ohne Zeitbezug: nicht in der Tabelle, die Dateien liegen im Ordner memos"
@@ -222,7 +222,7 @@ object RavenTabellenModul : ImportModul {
         if (!pfad.isFile || pfad.endung() !in setOf("txt", "tsv") || !istRavenTabelle(pfad)) return null
         return ImportPlan(
             name, "Annotationen aus ${pfad.name} einlesen", listOf(ImportSchritt.RavenTabelle(pfad)),
-            listOf("Die zugehoerigen Aufnahmen muessen geladen sein")
+            listOf("Die zugehörigen Aufnahmen müssen geladen sein")
         )
     }
 }
@@ -271,13 +271,13 @@ object AudioOrdnerModul : ImportModul {
         if (!pfad.isDirectory) return null
         val projekte = pfad.listFiles { f -> f.isFile && f.name.lowercase().endsWith(".amsel.json") }.orEmpty()
         if (projekte.size == 1) {
-            return ImportPlan(name, "Projekt ${projekte[0].name} im Ordner oeffnen", listOf(ImportSchritt.ProjektOeffnen(projekte[0])))
+            return ImportPlan(name, "Projekt ${projekte[0].name} im Ordner öffnen", listOf(ImportSchritt.ProjektOeffnen(projekte[0])))
         }
         val audio = audioDateienIn(pfad)
         if (audio.isEmpty()) return null
         val tabellen = pfad.listFiles { f -> f.isFile && f.endung() == "txt" && istRavenTabelle(f) }?.sortedBy { it.name.lowercase() }.orEmpty()
         val hinweise = buildList {
-            if (projekte.size > 1) add("${projekte.size} AMSEL-Projekte im Ordner: keines wird geoeffnet, die Aufnahmen werden neu geladen")
+            if (projekte.size > 1) add("${projekte.size} AMSEL-Projekte im Ordner: keines wird geöffnet, die Aufnahmen werden neu geladen")
             if (audio.size > 20) add("${audio.size} Aufnahmen: das Laden dauert")
         }
         return ImportPlan(

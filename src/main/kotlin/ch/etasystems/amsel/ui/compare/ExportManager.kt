@@ -89,7 +89,7 @@ class ExportManager(
                         logger.debug("[EXPORT] Fallback: {} samples aus vollem Decode", subSamples.size)
                     }
                 } else {
-                    onLocalStateUpdate(false, null, "Export: Kein Audio verfuegbar")
+                    onLocalStateUpdate(false, null, "Export: Kein Audio verfügbar")
                     return@launch
                 }
 

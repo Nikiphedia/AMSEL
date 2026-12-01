@@ -168,7 +168,7 @@ fun AnnotationPanel(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            "${selectedAnnotationIds.size} ausgewaehlt",
+                            "${selectedAnnotationIds.size} ausgewählt",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Row {
@@ -176,7 +176,7 @@ fun AnnotationPanel(
                                 Icon(Icons.Default.SelectAll, "Alle", modifier = Modifier.size(18.dp))
                             }
                             IconButton(onClick = onDeleteSelected, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Delete, "Loeschen", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Delete, "Löschen", modifier = Modifier.size(18.dp))
                             }
                             IconButton(onClick = onExportReport, modifier = Modifier.size(28.dp)) {
                                 Icon(Icons.Default.Description, "Report", modifier = Modifier.size(18.dp))
@@ -383,7 +383,7 @@ private fun GroupHeader(
                             fontSize = 12.sp
                         )
                         Text(
-                            "Unterart pruefen: ${subspecies?.joinToString(", ") { it.germanName } ?: ""}",
+                            "Unterart prüfen: ${subspecies?.joinToString(", ") { it.germanName } ?: ""}",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFE65100),
                             maxLines = 2
@@ -593,7 +593,7 @@ private fun AnnotationItem(
             ) {
                 Icon(
                     Icons.Default.Close,
-                    contentDescription = "Loeschen",
+                    contentDescription = "Löschen",
                     modifier = Modifier.size(12.dp),
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
                 )

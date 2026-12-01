@@ -507,7 +507,7 @@ object ImageExporter {
         val meta = mutableMapOf<String, String>()
 
         meta["Software"] = "AMSEL"
-        meta["AMSEL:Version"] = "0.0.4"
+        meta["AMSEL:Version"] = ch.etasystems.amsel.core.AppVersion.nummer
 
         // Wissenschaftliche Metadaten aus Settings
         try {

@@ -148,7 +148,7 @@ class AudioManager(
 
         // 3. Overview-Spektrogramm berechnen. Grosse Dateien: blockweise aus dem PCM-Cache
         //    (audioSegment im Ergebnis ist dann null). Kurze: aus dem Segment im Speicher.
-        onProgressUpdate("Berechne Uebersicht...")
+        onProgressUpdate("Berechne Übersicht...")
         val actualOverview = if (pcmCache != null) {
             ChunkedSpectrogram.computeOverview(pcmCache, targetFrames = 4000, maxFreqHz = maxFreqHz)
         } else {

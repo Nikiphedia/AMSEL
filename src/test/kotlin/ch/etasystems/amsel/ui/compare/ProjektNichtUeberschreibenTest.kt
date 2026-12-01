@@ -30,6 +30,6 @@ class ProjektNichtUeberschreibenTest {
 
         assertEquals(inhalt, projektDatei.readText())
         assertNull(manager.state.value.projectFile)  // nicht angehaengt: ein spaeteres Speichern trifft die Datei nicht
-        assertTrue(meldungen.single().contains("bleibt unveraendert"))
+        assertTrue(meldungen.single().contains("bleibt unverändert"))
     }
 }

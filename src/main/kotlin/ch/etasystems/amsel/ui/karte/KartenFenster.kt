@@ -295,7 +295,7 @@ private fun KartenInhalt(
                 Box(Modifier.size(10.dp).background(farbe(s), CircleShape))
                 Text(
                     when (s) {
-                        PunktStatus.BESTAETIGT -> "bestaetigt"
+                        PunktStatus.BESTAETIGT -> "bestätigt"
                         PunktStatus.ABGELEHNT -> "abgelehnt"
                         PunktStatus.UNKLAR -> "unklar"
                         PunktStatus.OFFEN -> "offen"

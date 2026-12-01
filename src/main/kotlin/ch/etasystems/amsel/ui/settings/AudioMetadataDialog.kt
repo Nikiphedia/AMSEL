@@ -136,7 +136,7 @@ fun AudioMetadataDialog(
                         checked = isPirolFile,
                         onCheckedChange = { isPirolFile = it }
                     )
-                    Text("Pirol-Geraet (Metadaten automatisch gesetzt)", style = MaterialTheme.typography.bodyMedium)
+                    Text("Pirol-Gerät (Metadaten automatisch gesetzt)", style = MaterialTheme.typography.bodyMedium)
                 }
 
                 // GPS-Koordinaten (optional)
@@ -150,14 +150,14 @@ fun AudioMetadataDialog(
                 OutlinedTextField(
                     value = longitude,
                     onValueChange = { longitude = it },
-                    label = { Text("Laengengrad (z.B. 8.5417, leer = nicht gesetzt)") },
+                    label = { Text("Längengrad (z.B. 8.5417, leer = nicht gesetzt)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = altitude,
                     onValueChange = { altitude = it },
-                    label = { Text("Hoehe (m, optional)") },
+                    label = { Text("Höhe (m, optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -180,7 +180,7 @@ fun AudioMetadataDialog(
         dismissButton = {
             Row {
                 TextButton(onClick = onDismiss) {
-                    Text("Ueberspringen")
+                    Text("Überspringen")
                 }
             }
         }

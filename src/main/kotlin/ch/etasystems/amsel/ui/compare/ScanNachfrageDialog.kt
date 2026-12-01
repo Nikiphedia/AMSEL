@@ -68,13 +68,13 @@ fun ScanNachfrageDialog(
                     for (v in vorhanden) {
                         Text(
                             "${v.bezeichnung}: ${v.anzahl}" +
-                                (if (v.bestaetigt + v.abgelehnt > 0) " (${v.bestaetigt} bestaetigt, ${v.abgelehnt} abgelehnt)" else ""),
+                                (if (v.bestaetigt + v.abgelehnt > 0) " (${v.bestaetigt} bestätigt, ${v.abgelehnt} abgelehnt)" else ""),
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
                 HorizontalDivider()
-                Text("Modell fuer diesen Scan:", style = MaterialTheme.typography.labelLarge)
+                Text("Modell für diesen Scan:", style = MaterialTheme.typography.labelLarge)
                 for (m in modelle) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -87,10 +87,10 @@ fun ScanNachfrageDialog(
                 // Was passieren wird
                 Text(
                     if (gleicherScan != null)
-                        "Ersetzt die offenen Erkennungen von ${gleicherScan.bezeichnung}. Bestaetigte, abgelehnte und unklare bleiben, ebenso alle anderen Modelle und Importe."
+                        "Ersetzt die offenen Erkennungen von ${gleicherScan.bezeichnung}. Bestätigte, abgelehnte und unklare bleiben, ebenso alle anderen Modelle und Importe."
                     else
                         "Kommt zu den vorhandenen Erkennungen dazu (Modellvergleich). Nichts wird ersetzt" +
-                            (if (aeltere != null && auchAeltere) ", ausser offene Erkennungen aelterer Scans." else "."),
+                            (if (aeltere != null && auchAeltere) ", ausser offene Erkennungen älterer Scans." else "."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -98,7 +98,7 @@ fun ScanNachfrageDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = auchAeltere, onCheckedChange = { auchAeltere = it })
                         Text(
-                            "Offene Erkennungen aelterer Scans ohne Modellangabe (${aeltere.anzahl}) ersetzen",
+                            "Offene Erkennungen älterer Scans ohne Modellangabe (${aeltere.anzahl}) ersetzen",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -106,7 +106,7 @@ fun ScanNachfrageDialog(
                 if (onFuerAlle != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = fuerAlle, onCheckedChange = onFuerAlle)
-                        Text("Fuer alle weiteren Dateien gleich entscheiden", style = MaterialTheme.typography.bodySmall)
+                        Text("Für alle weiteren Dateien gleich entscheiden", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 if (fehler.isNotEmpty()) {
@@ -126,7 +126,7 @@ fun ScanNachfrageDialog(
         },
         dismissButton = {
             Row {
-                if (onUeberspringen != null) TextButton(onClick = onUeberspringen) { Text("Ueberspringen") }
+                if (onUeberspringen != null) TextButton(onClick = onUeberspringen) { Text("Überspringen") }
                 TextButton(onClick = onAbbrechen) { Text(abbrechenText) }
             }
         }

@@ -79,7 +79,7 @@ fun ModellVergleichPanel(
             Text(
                 if (ergebnis.quellen.isEmpty()) "Keine Erkennungen in dieser Datei."
                 else "Nur eine Quelle (${ModellVergleich.quellenName(ergebnis.quellen[0])}). " +
-                    "Fuer einen Vergleich mit einem anderen Modell scannen (F5, anderes Modell waehlen).",
+                    "Für einen Vergleich mit einem anderen Modell scannen (F5, anderes Modell wählen).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp)

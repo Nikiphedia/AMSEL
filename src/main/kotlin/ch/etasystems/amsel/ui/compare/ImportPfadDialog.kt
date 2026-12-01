@@ -112,7 +112,7 @@ internal fun ImportPfadDialog(
         // Dateidialog von Windows mit Adresszeile; beim Ordner steht der Platzhalter im Feld "Dateiname"
         scope.launch {
             Dateidialog.oeffnen(
-                titel = if (ordner) "Ordner waehlen" else "Datei waehlen",
+                titel = if (ordner) "Ordner wählen" else "Datei wählen",
                 startOrdner = start,
                 ordnerErlaubt = ordner
             ).firstOrNull()?.let { eingabe = it.path }
@@ -121,7 +121,7 @@ internal fun ImportPfadDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Oeffnen / Importieren") },
+        title = { Text("Öffnen / Importieren") },
         text = {
             Column(modifier = Modifier.width(560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -145,7 +145,7 @@ internal fun ImportPfadDialog(
                     }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pfadAusZwischenablage()?.let { eingabe = it } }) { Text("Einfuegen") }
+                    OutlinedButton(onClick = { pfadAusZwischenablage()?.let { eingabe = it } }) { Text("Einfügen") }
                     OutlinedButton(onClick = { durchsuchen(ordner = false) }) { Text("Datei...") }
                     OutlinedButton(onClick = { durchsuchen(ordner = true) }) { Text("Ordner...") }
                 }
@@ -164,7 +164,7 @@ internal fun ImportPfadDialog(
                     Text(meldung, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 } else {
                     Spacer(Modifier.height(4.dp))
-                    Text("AMSEL laedt:", style = MaterialTheme.typography.labelMedium)
+                    Text("AMSEL lädt:", style = MaterialTheme.typography.labelMedium)
                     for (modul in ImportRegister.module) {
                         Text(
                             "${modul.name}: ${modul.nimmtAn}",
@@ -176,7 +176,7 @@ internal fun ImportPfadDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { plan?.let(onImport) }, enabled = plan != null) { Text("Oeffnen") }
+            Button(onClick = { plan?.let(onImport) }, enabled = plan != null) { Text("Öffnen") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Abbrechen") }

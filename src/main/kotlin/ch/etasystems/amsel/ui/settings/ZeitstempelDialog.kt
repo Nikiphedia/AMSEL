@@ -183,7 +183,7 @@ fun ZeitstempelDialog(
                 }
                 onConfirm(result)
             }) {
-                Text("Uebernehmen")
+                Text("Übernehmen")
             }
         },
         dismissButton = {

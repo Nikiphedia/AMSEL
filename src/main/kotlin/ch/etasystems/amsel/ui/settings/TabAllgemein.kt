@@ -47,13 +47,13 @@ internal fun TabAllgemein(
             OutlinedTextField(
                 value = lonStr,
                 onValueChange = { onLonChanged(it.filter { c -> c.isDigit() || c == '.' || c == '-' }) },
-                label = { Text("Laenge") },
+                label = { Text("Länge") },
                 singleLine = true,
                 modifier = Modifier.weight(0.5f)
             )
         }
         Text(
-            "Default: Zuerich (47.4, 8.5). Filtert BirdNET auf regional vorkommende Arten.",
+            "Default: Zürich (47.4, 8.5). Filtert BirdNET auf regional vorkommende Arten.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         )
@@ -106,7 +106,7 @@ internal fun TabAllgemein(
         OutlinedTextField(
             value = deviceName,
             onValueChange = onDeviceNameChanged,
-            label = { Text("Aufnahmegeraet") },
+            label = { Text("Aufnahmegerät") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )

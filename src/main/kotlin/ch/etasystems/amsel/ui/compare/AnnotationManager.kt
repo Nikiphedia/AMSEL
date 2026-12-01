@@ -127,7 +127,7 @@ class AnnotationManager(
         // Selektion beenden, dann Annotation mit Metriken hinzufuegen
         _state.update { it.copy(selection = null, selectionMode = false) }
         addAnnotation(annotation, setActive = true, spectrogramData = data)
-        onStatusUpdate("Markierung erstellt — Label vergeben oder Vergleichen druecken")
+        onStatusUpdate("Markierung erstellt — Label vergeben oder Vergleichen drücken")
     }
 
     /**
@@ -155,7 +155,7 @@ class AnnotationManager(
         // Selektion beenden, dann Annotation mit optionalen Metriken hinzufuegen
         _state.update { it.copy(selection = null, selectionMode = false) }
         addAnnotation(annotation, setActive = true, spectrogramData = spectrogramData)
-        onStatusUpdate("Markierung erstellt — Label vergeben oder Vergleichen druecken")
+        onStatusUpdate("Markierung erstellt — Label vergeben oder Vergleichen drücken")
     }
 
     /**
@@ -328,7 +328,7 @@ class AnnotationManager(
                 activeAnnotationId = annotation.id
             )
         }
-        onStatusUpdate("Bereich markiert (${(endSec - startSec).format(1)}s) — Vergleichen druecken oder Label vergeben")
+        onStatusUpdate("Bereich markiert (${(endSec - startSec).format(1)}s) — Vergleichen drücken oder Label vergeben")
         onStateChanged()
         onDirtyChanged()
 

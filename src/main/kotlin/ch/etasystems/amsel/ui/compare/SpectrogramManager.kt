@@ -550,9 +550,9 @@ class SpectrogramManager(
         if (config != previousConfig) {
             val filterDesc = describeFilter(config)
             if (filterDesc.isNotEmpty()) {
-                onAuditEntry("Filter geaendert", filterDesc)
+                onAuditEntry("Filter geändert", filterDesc)
             } else {
-                onAuditEntry("Filter geaendert", "Alle Filter deaktiviert")
+                onAuditEntry("Filter geändert", "Alle Filter deaktiviert")
             }
         }
 

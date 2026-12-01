@@ -25,9 +25,9 @@ fun main(args: Array<String>) {
     val varianten = listOf(
         TabellenVariante(File(o, "recording.selections.txt"), null, "Original (im Feld verifiziert)"),
         TabellenVariante(File(o, "recording.rescan-20261129-081500.selections.txt"), "20261129-081500",
-            "Rescan 29.11.2026 08:15 - BirdNET V3.0", "Schwelle 0.50, Ueberlappung 0 %, abgebrochen, unvollstaendig (25 % gescannt)", true),
+            "Rescan 29.11.2026 08:15 - BirdNET V3.0", "Schwelle 0.50, Überlappung 0 %, abgebrochen, unvollständig (25 % gescannt)", true),
         TabellenVariante(File(o, "recording.rescan-20261128-170000.selections.txt"), "20261128-170000",
-            "Rescan 28.11.2026 17:00 - Perch v2", "Schwelle 0.30, Ueberlappung 50 %, 41 Detektionen")
+            "Rescan 28.11.2026 17:00 - Perch v2", "Schwelle 0.30, Überlappung 50 %, 41 Detektionen")
     )
     val plan = ImportPlan(
         "PIROL-Session", "PIROL-Session 2026-11-29_ab12cd: 2 Aufnahme-Segment(e), Erkennungen mit Verifikation",

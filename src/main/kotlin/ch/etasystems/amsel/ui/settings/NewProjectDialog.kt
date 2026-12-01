@@ -47,7 +47,7 @@ fun NewProjectDialog(
                     OutlinedTextField(
                         value = ueberordner,
                         onValueChange = { ueberordner = it },
-                        label = { Text("Ueberordner") },
+                        label = { Text("Überordner") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -57,7 +57,7 @@ fun NewProjectDialog(
                             dialogOffen = true
                             scope.launch {
                                 try {
-                                    Dateidialog.ordner("Projektordner waehlen", File(ueberordner))?.let { ueberordner = it.absolutePath }
+                                    Dateidialog.ordner("Projektordner wählen", File(ueberordner))?.let { ueberordner = it.absolutePath }
                                 } finally {
                                     dialogOffen = false
                                 }
@@ -84,7 +84,7 @@ fun NewProjectDialog(
                 OutlinedTextField(
                     value = geraet,
                     onValueChange = { geraet = it },
-                    label = { Text("Geraet") },
+                    label = { Text("Gerät") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

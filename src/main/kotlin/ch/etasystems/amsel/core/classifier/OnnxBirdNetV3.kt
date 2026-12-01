@@ -532,7 +532,7 @@ class OnnxBirdNetV3(
             // Original auf der GPU (DFT dann auf der CPU)
             dftAufGpu = false
             val original = try { env.createSession(modelFile.absolutePath, opts) } catch (e: Exception) {
-                GpuInferenz.setzeZustand("CPU (Modell laesst sich mit CUDA nicht laden: ${e.message})")
+                GpuInferenz.setzeZustand("CPU (Modell lässt sich mit CUDA nicht laden: ${e.message})")
                 logger.warn("Modell mit CUDA nicht ladbar, rechne auf der CPU", e)
                 return null
             }
@@ -583,7 +583,7 @@ class OnnxBirdNetV3(
     fun pruefen(): String? {
         if (!modelFile.exists()) return "Modelldatei fehlt: ${modelFile.name}"
         if (!labelsFile.exists()) return "Label-Datei fehlt: ${labelsFile.name}"
-        val session = ensureSession() ?: return "Modell laesst sich nicht laden: ${ladeFehler ?: modelFile.name}"
+        val session = ensureSession() ?: return "Modell lässt sich nicht laden: ${ladeFehler ?: modelFile.name}"
         if (labels.anzahl == 0) return "Label-Datei ${labelsFile.name} enthaelt keine Namen"
 
         val fenster = (adapter.sampleRate * adapter.fensterSek).toInt()

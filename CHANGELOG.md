@@ -4,7 +4,12 @@ Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
 ## [Unveroeffentlicht]
 
+### Oberflaeche
+- Texte mit Umlauten (Öffnen, Löschen, Übersicht ...) statt ae/oe/ue; Schweizer Schreibung mit ss
+- Menueleiste: lange Menueeintraege brechen nicht mehr um; in einem schmalen Fenster werden Reiter, Position und Modus-Anzeige nicht mehr Buchstabe fuer Buchstabe umbrochen
+
 ### Fehlerbehebungen
+- Bild-Export schrieb als Version "0.0.4" in die PNG-Metadaten; die Nummer kommt jetzt aus dem Build
 - PIROL-Tabellen: eine Erkennung ohne Konfidenz (erste Episode eines Clusters) lief als manuelle Markierung und fehlte auf der Karte, in der Arten-CSV und im Modellvergleich
 
 ## [0.0.11] — 2026-11-30

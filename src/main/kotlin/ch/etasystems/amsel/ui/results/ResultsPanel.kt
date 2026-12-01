@@ -61,7 +61,7 @@ fun ResultsPanel(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        "Suche laeuft...",
+                        "Suche läuft...",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                     )
@@ -70,7 +70,7 @@ fun ResultsPanel(
 
             results.isEmpty() -> {
                 Text(
-                    "Aehnliche Sonogramme erscheinen hier",
+                    "Ähnliche Sonogramme erscheinen hier",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
                     modifier = Modifier.align(Alignment.Center)
@@ -144,7 +144,7 @@ fun ResultsPanel(
                 leadingIcon = { Icon(Icons.Default.ZoomIn, null) }
             )
             DropdownMenuItem(
-                text = { Text("Art uebernehmen") },
+                text = { Text("Art übernehmen") },
                 onClick = {
                     onAdoptSpecies?.invoke(result)
                     rightClickedResult = null

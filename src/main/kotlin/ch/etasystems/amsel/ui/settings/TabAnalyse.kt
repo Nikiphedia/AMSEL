@@ -28,8 +28,8 @@ private data class AnalysePreset(
 )
 
 private val ANALYSE_PRESETS = listOf(
-    AnalysePreset("Voegel", ComparisonAlgorithm.BIRDNET_V3, 0.25f, 1.0f, 0.5f, 3.0f, 0f),
-    AnalysePreset("Fledermaeuse", ComparisonAlgorithm.ONNX_EFFICIENTNET, 0.15f, 0.2f, 0.2f, 1.0f, 5f),
+    AnalysePreset("Vögel", ComparisonAlgorithm.BIRDNET_V3, 0.25f, 1.0f, 0.5f, 3.0f, 0f),
+    AnalysePreset("Fledermäuse", ComparisonAlgorithm.ONNX_EFFICIENTNET, 0.15f, 0.2f, 0.2f, 1.0f, 5f),
 )
 
 /** Anleitung fuer die GPU-Option. AMSEL liefert CUDA und cuDNN nicht mit: die Installation von NVIDIA bleibt aktualisierbar. */
@@ -38,10 +38,10 @@ Nur NVIDIA-Grafikkarten (CUDA). AMD und Intel rechnen auf dem Prozessor.
 
 1. NVIDIA-Treiber aktuell halten (NVIDIA App).
 2. CUDA Toolkit 13 installieren: developer.nvidia.com/cuda-downloads. Der Installer setzt CUDA_PATH.
-3. cuDNN 9 fuer CUDA 13 installieren: developer.nvidia.com/cudnn (Windows, x86_64, Installer).
+3. cuDNN 9 für CUDA 13 installieren: developer.nvidia.com/cudnn (Windows, x86_64, Installer).
 4. Feld oben leer lassen: AMSEL sucht cuDNN unter C:\Program Files\NVIDIA\CUDNN und nimmt die neueste Version, auch nach einem Update.
    cuDNN anderswo (z.B. aus dem ZIP-Archiv): den Ordner mit cudnn64_9.dll eintragen.
-5. "GPU pruefen" klicken. Steht dort "GPU (CUDA)", rechnet der naechste Scan auf der Grafikkarte.
+5. "GPU prüfen" klicken. Steht dort "GPU (CUDA)", rechnet der nächste Scan auf der Grafikkarte.
 
 Fehlt etwas oder passt die Version nicht, rechnet AMSEL wie bisher auf dem Prozessor und nennt hier den Grund.
 """.trimIndent()
@@ -121,7 +121,7 @@ internal fun TabAnalyse(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        if (preset.name == "Voegel") Icons.Default.Air else Icons.Default.Nightlife,
+                        if (preset.name == "Vögel") Icons.Default.Air else Icons.Default.Nightlife,
                         contentDescription = preset.name,
                         modifier = Modifier.size(32.dp)
                     )
@@ -171,7 +171,7 @@ internal fun TabAnalyse(
                 onCheckedChange = { onBirdnetSkipSilenceChanged(it) }
             )
             Column {
-                Text("Stille Abschnitte ueberspringen", style = MaterialTheme.typography.bodyMedium)
+                Text("Stille Abschnitte überspringen", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "Abschnitte unter -50 dBFS werden nicht analysiert. Spart Zeit, verwirft aber leise Feldaufnahmen ganz. Empfohlen: aus.",
                     style = MaterialTheme.typography.bodySmall,
@@ -217,11 +217,11 @@ internal fun TabAnalyse(
                             ordnerDialogOffen = false
                         }
                     }
-                }) { Text("Waehlen...") }
+                }) { Text("Wählen...") }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onGpuPruefen, enabled = !gpuPrueftGerade) {
-                    Text(if (gpuPrueftGerade) "Pruefe..." else "GPU pruefen")
+                    Text(if (gpuPrueftGerade) "Prüfe..." else "GPU prüfen")
                 }
                 Text(
                     "Rechnet auf: $gpuZustand",
@@ -246,10 +246,10 @@ internal fun TabAnalyse(
             Column {
                 Text("Scan im Hintergrund", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Artenerkennung auf dem Prozessor mit halb so vielen Threads und tieferer Prioritaet: " +
-                        "der Rechner bleibt fuer anderes bedienbar. Ohne andere Last dauert der Scan bis etwa doppelt so lange (halbe Threads); " +
+                    "Artenerkennung auf dem Prozessor mit halb so vielen Threads und tieferer Priorität: " +
+                        "der Rechner bleibt für anderes bedienbar. Ohne andere Last dauert der Scan bis etwa doppelt so lange (halbe Threads); " +
                         "rechnet ein anderes Programm mit voller Last, wartet der Scan fast ganz (gemessen 9x langsamer). " +
-                        "Wirkt ab dem naechsten Abschnitt, auch waehrend eines laufenden Scans. Auf der Grafikkarte ohne Wirkung.",
+                        "Wirkt ab dem nächsten Abschnitt, auch während eines laufenden Scans. Auf der Grafikkarte ohne Wirkung.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -262,10 +262,10 @@ internal fun TabAnalyse(
                 onCheckedChange = { onMehrkanalAlleChanged(it) }
             )
             Column {
-                Text("Mehrkanal-Aufnahmen: alle Kanaele klassifizieren", style = MaterialTheme.typography.bodyMedium)
+                Text("Mehrkanal-Aufnahmen: alle Kanäle klassifizieren", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Jeder Kanal wird einzeln erkannt, gestoerte Kanaele ausgelassen. Dauert so viel laenger, " +
-                        "wie die Aufnahme Kanaele hat (Grafikkarte empfohlen).",
+                    "Jeder Kanal wird einzeln erkannt, gestörte Kanäle ausgelassen. Dauert so viel länger, " +
+                        "wie die Aufnahme Kanäle hat (Grafikkarte empfohlen).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -278,14 +278,14 @@ internal fun TabAnalyse(
                     FilterChip(
                         selected = mehrkanalMindestens == n,
                         onClick = { onMehrkanalMindestensChanged(n) },
-                        label = { Text(if (n == 1) "1 Kanal" else "$n Kanaelen") }
+                        label = { Text(if (n == 1) "1 Kanal" else "$n Kanälen") }
                     )
                 }
             }
             Text(
-                "1 = bester Kanal zaehlt (mehr Treffer, aber auch mehr Fehlarten). 2 = mindestens zwei Kanaele " +
+                "1 = bester Kanal zählt (mehr Treffer, aber auch mehr Fehlarten). 2 = mindestens zwei Kanäle " +
                     "im selben 3-s-Fenster (filtert Einzeltreffer, verliert sehr leise Rufe). " +
-                    "Gemessen an Sitta (4 Kanaele, Schwelle 0.5): lautester Kanal 10 Arten, 1 Kanal 23, ab 2 Kanaelen 8.",
+                    "Gemessen an Sitta (4 Kanäle, Schwelle 0.5): lautester Kanal 10 Arten, 1 Kanal 23, ab 2 Kanälen 8.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -393,7 +393,7 @@ internal fun TabAnalyse(
                 value = fftOptionen.first { it.first == specFftSize }.second,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("FFT-Groesse") },
+                label = { Text("FFT-Grösse") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fftExpanded) },
                 modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
             )
@@ -428,7 +428,7 @@ internal fun TabAnalyse(
                 value = hopOptionen.first { it.first == specHopFraction }.second,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Hop-Groesse") },
+                label = { Text("Hop-Grösse") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = hopExpanded) },
                 modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
             )
@@ -447,8 +447,8 @@ internal fun TabAnalyse(
 
         Spacer(Modifier.height(4.dp))
         Text(
-            "Groessere FFT = bessere Frequenz-Aufloesung, schlechtere Zeit-Aufloesung. " +
-            "Blackman-Fenster unterdrueckt Nebenkeulen staerker als Hann (nuetzlich bei Nebengeraeuschen).",
+            "Grössere FFT = bessere Frequenz-Auflösung, schlechtere Zeit-Auflösung. " +
+            "Blackman-Fenster unterdrückt Nebenkeulen stärker als Hann (nützlich bei Nebengeräuschen).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -459,7 +459,7 @@ internal fun TabAnalyse(
     // === ERWEITERT (Collapsible) ===
     ExpandableSection(title = "Erweitert") {
         Text(
-            "Slice-Laenge: ${sliceLengthMin.toInt()} min",
+            "Slice-Länge: ${sliceLengthMin.toInt()} min",
             style = MaterialTheme.typography.bodySmall
         )
         Slider(
@@ -471,7 +471,7 @@ internal fun TabAnalyse(
         )
 
         Text(
-            "Slice-Ueberlappung: ${sliceOverlapSec.toInt()} sec",
+            "Slice-Überlappung: ${sliceOverlapSec.toInt()} sec",
             style = MaterialTheme.typography.bodySmall
         )
         Slider(
@@ -482,7 +482,7 @@ internal fun TabAnalyse(
             modifier = Modifier.fillMaxWidth()
         )
         Text(
-            "Lange Dateien werden in Slices aufgeteilt. BirdNET und Filter arbeiten slice-weise. Ueberlappung verhindert verpasste Detektionen an Slice-Grenzen.",
+            "Lange Dateien werden in Slices aufgeteilt. BirdNET und Filter arbeiten slice-weise. Überlappung verhindert verpasste Detektionen an Slice-Grenzen.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         )
@@ -491,9 +491,9 @@ internal fun TabAnalyse(
 
         Text("Mehrkanal-Aufnahmen", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         val kanalOptionen = listOf(
-            0 to "Automatisch — ab 3 Kanaelen der lauteste, sonst Mittelwert",
+            0 to "Automatisch — ab 3 Kanälen der lauteste, sonst Mittelwert",
             -2 to "Lautester Kanal",
-            -1 to "Mittelwert aller Kanaele"
+            -1 to "Mittelwert aller Kanäle"
         ) + (1..8).map { it to "Kanal $it" }
         var kanalExpanded by remember { mutableStateOf(false) }
         ExposedDropdownMenuBox(
@@ -521,7 +521,7 @@ internal fun TabAnalyse(
             }
         }
         Text(
-            "Gilt beim naechsten Laden einer Datei. Der Mittelwert raeumlich getrennter Mikrofone loescht Frequenzen aus.",
+            "Gilt beim nächsten Laden einer Datei. Der Mittelwert räumlich getrennter Mikrofone löscht Frequenzen aus.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -548,7 +548,7 @@ internal fun TabAnalyse(
             )
         }
         Text(
-            "Dateien kuerzer als diese Dauer werden auf die Mindestlaenge gestreckt (mit Stille aufgefuellt).",
+            "Dateien kürzer als diese Dauer werden auf die Mindestlänge gestreckt (mit Stille aufgefüllt).",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         )

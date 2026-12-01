@@ -76,7 +76,7 @@ fun AudiofilesPanel(
             ) {
                 Icon(
                     Icons.Default.Add,
-                    contentDescription = "Audio hinzufuegen",
+                    contentDescription = "Audio hinzufügen",
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -323,8 +323,8 @@ private fun SliceSubItem(
 internal fun kanalHinweis(kanal: Int, kanaele: Int, gestoert: List<Int> = emptyList()): String = when {
     kanaele <= 1 -> ""
     kanal >= 1 -> "  -  Kanal $kanal von $kanaele"
-    else -> "  -  Mittel aus $kanaele Kanaelen"
-} + if (kanaele > 1 && gestoert.isNotEmpty()) " (Kanal ${gestoert.joinToString(", ")} gestoert)" else ""
+    else -> "  -  Mittel aus $kanaele Kanälen"
+} + if (kanaele > 1 && gestoert.isNotEmpty()) " (Kanal ${gestoert.joinToString(", ")} gestört)" else ""
 
 private fun formatDuration(sec: Float): String {
     val m = (sec / 60).toInt()

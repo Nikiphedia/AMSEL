@@ -72,7 +72,7 @@ private val GRUEN = Color(0xFF4CAF50)
 private val ROT = Color(0xFFE57373)
 private val GELB = Color(0xFFFFC107)
 
-private enum class Filter(val text: String) { ALLE("Alle"), OFFEN("Mit offenen"), BESTAETIGT("Bestaetigt"), VERWORFEN("Verworfen") }
+private enum class Filter(val text: String) { ALLE("Alle"), OFFEN("Mit offenen"), BESTAETIGT("Bestätigt"), VERWORFEN("Verworfen") }
 
 private fun gruppenSchluessel(art: ArtZeile, g: ArtGruppe) = "${art.schluessel}|${g.tag}|${g.geraet}"
 
@@ -86,7 +86,7 @@ private fun gruppenSchluessel(art: ArtZeile, g: ArtGruppe) = "${art.schluessel}|
 fun ArtenFenster(viewModel: CompareViewModel, onSchliessen: () -> Unit) {
     Window(
         onCloseRequest = onSchliessen,
-        title = "AMSEL — Artenuebersicht",
+        title = "AMSEL — Artenübersicht",
         state = rememberWindowState(size = DpSize(1100.dp, 800.dp)),
         // Leertaste = Abspielen/Pause im Hauptfenster (wie in der Karte)
         onPreviewKeyEvent = { e ->
@@ -188,7 +188,7 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
         scope.launch {
             meldung = "lade ${e.dateiName}..."
             meldung = if (viewModel.uebersichtZeige(e.projekt, e.annotationId))
-                "${e.artName}, ${e.dateiName}: im Hauptfenster gewaehlt (Leertaste spielt ab)"
+                "${e.artName}, ${e.dateiName}: im Hauptfenster gewählt (Leertaste spielt ab)"
             else "Projekt nicht ladbar: ${e.projekt.name}"
         }
     }
@@ -218,7 +218,7 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
             }) { Text("Ordner...") }
             OutlinedButton(enabled = !laedt && ordner != null, onClick = { ordner?.let { einlesen(it) } }) { Text("Neu einlesen") }
             Text(
-                ordner?.path ?: "Ordner mit Projekten waehlen (z.B. Ergebnis eines Stapels); Unterordner werden durchsucht",
+                ordner?.path ?: "Ordner mit Projekten wählen (z.B. Ergebnis eines Stapels); Unterordner werden durchsucht",
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -227,7 +227,7 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
         if (ordner != null && !laedt) {
             Text(
                 "$projektZahl Projekt(e), ${arten.size} Art(en), ${erkennungen.size} Erkennung(en): " +
-                    "${erkennungen.count { it.status == ArtStatus.BESTAETIGT }} bestaetigt, " +
+                    "${erkennungen.count { it.status == ArtStatus.BESTAETIGT }} bestätigt, " +
                     "${erkennungen.count { it.status == ArtStatus.VERWORFEN }} verworfen, " +
                     "${erkennungen.count { it.status == ArtStatus.OFFEN }} offen",
                 style = MaterialTheme.typography.bodySmall
@@ -251,7 +251,7 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Kopf("Art", Modifier.weight(1f))
             Kopf("Tage", Modifier.width(48.dp))
-            Kopf("Geraete", Modifier.width(140.dp))
+            Kopf("Geräte", Modifier.width(140.dp))
             Kopf("Erkennungen", Modifier.width(150.dp))
             Kopf("Beste", Modifier.width(52.dp))
             Spacer(Modifier.width(300.dp))
@@ -324,7 +324,7 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
             FilledTonalButton(enabled = arten.isNotEmpty(), onClick = {
                 scope.launch {
                     val ziel = Dateidialog.speichern(
-                        titel = "Artenuebersicht als CSV",
+                        titel = "Artenübersicht als CSV",
                         vorschlag = File(ordner ?: File("."), "artenuebersicht.csv"),
                         filter = listOf(Dateidialog.Filter("CSV (*.csv)", listOf("csv")))
                     ) ?: return@launch
@@ -337,10 +337,10 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
                 }
             }) { Text("CSV exportieren...") }
             Checkbox(checked = nurBestaetigtExport, onCheckedChange = { nurBestaetigtExport = it })
-            Text("nur bestaetigte (sonst alle mit Status); es gilt der Filter", style = MaterialTheme.typography.bodySmall)
+            Text("nur bestätigte (sonst alle mit Status); es gilt der Filter", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.weight(1f))
             Checkbox(checked = karteNurBestaetigt, onCheckedChange = { karteNurBestaetigt = it })
-            Text("Karte: nur bestaetigte", style = MaterialTheme.typography.bodySmall)
+            Text("Karte: nur bestätigte", style = MaterialTheme.typography.bodySmall)
             FilledTonalButton(enabled = arten.isNotEmpty(), onClick = { karteOffen = !karteOffen }) {
                 Text(if (karteOffen) "Karte schliessen" else "Karte")
             }
@@ -416,16 +416,16 @@ private fun Aktionen(
         val klein = Modifier.height(26.dp)
         val rand = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
         OutlinedButton(onClick = onAnhoeren, enabled = aktiv, contentPadding = rand, modifier = klein) {
-            Text("Anhoeren", style = MaterialTheme.typography.labelSmall)
+            Text("Anhören", style = MaterialTheme.typography.labelSmall)
         }
         FilledTonalButton(onClick = onBestaetigen, enabled = aktiv && offen > 0, contentPadding = rand, modifier = klein) {
-            Text("Bestaetigen", style = MaterialTheme.typography.labelSmall, color = if (aktiv && offen > 0) GRUEN else Color.Unspecified)
+            Text("Bestätigen", style = MaterialTheme.typography.labelSmall, color = if (aktiv && offen > 0) GRUEN else Color.Unspecified)
         }
         FilledTonalButton(onClick = onVerwerfen, enabled = aktiv && offen > 0, contentPadding = rand, modifier = klein) {
             Text("Verwerfen", style = MaterialTheme.typography.labelSmall, color = if (aktiv && offen > 0) ROT else Color.Unspecified)
         }
         if (onZurueck != null) TextButton(onClick = onZurueck, enabled = aktiv, contentPadding = rand, modifier = klein) {
-            Text("zuruecksetzen", style = MaterialTheme.typography.labelSmall)
+            Text("zurücksetzen", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -435,11 +435,11 @@ private fun GeraetWahl(geraete: List<String>, gewaehlt: String, onWahl: (String)
     var offen by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { offen = true }) {
-            Text("Geraet: " + gewaehlt.ifEmpty { "alle" } + " ▾")
+            Text("Gerät: " + gewaehlt.ifEmpty { "alle" } + " ▾")
         }
         DropdownMenu(expanded = offen, onDismissRequest = { offen = false }) {
             DropdownMenuItem(text = { Text("alle") }, onClick = { onWahl(""); offen = false })
-            for (g in geraete) DropdownMenuItem(text = { Text(g.ifEmpty { "(ohne Geraet)" }) }, onClick = { onWahl(g); offen = false })
+            for (g in geraete) DropdownMenuItem(text = { Text(g.ifEmpty { "(ohne Gerät)" }) }, onClick = { onWahl(g); offen = false })
         }
     }
 }

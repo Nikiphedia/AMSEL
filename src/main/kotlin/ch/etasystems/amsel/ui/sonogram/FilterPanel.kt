@@ -225,7 +225,7 @@ fun FilterPanel(
                                             },
                                             modifier = Modifier.size(20.dp)
                                         ) {
-                                            Icon(Icons.Default.Delete, "Loeschen",
+                                            Icon(Icons.Default.Delete, "Löschen",
                                                 modifier = Modifier.size(14.dp),
                                                 tint = MaterialTheme.colorScheme.error)
                                         }
@@ -296,7 +296,7 @@ fun FilterPanel(
                 }
                 Row(modifier = Modifier.weight(1f).then(cbRowMod), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Checkbox(checked = localConfig.limiter, onCheckedChange = { update(localConfig.copy(limiter = it)) }, modifier = Modifier.size(20.dp))
-                    LabelWithTooltip("Limiter", "Brickwall: Entfernt alles ueber Schwelle.")
+                    LabelWithTooltip("Limiter", "Brickwall: Entfernt alles über Schwelle.")
                 }
                 Row(modifier = Modifier.weight(1f).then(cbRowMod), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Checkbox(checked = isNormalized, onCheckedChange = { onNormalize() }, enabled = hasAudio, modifier = Modifier.size(20.dp))
@@ -327,7 +327,7 @@ fun FilterPanel(
                 }
                 Row(modifier = Modifier.weight(1f).then(cbRowMod), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Checkbox(checked = localConfig.medianFilter, onCheckedChange = { update(localConfig.copy(medianFilter = it)) }, modifier = Modifier.size(20.dp))
-                    LabelWithTooltip("Median", "Glaettet das Sonogramm. 1=aus, 2-3=fein, 5+=aggressiv.")
+                    LabelWithTooltip("Median", "Glättet das Sonogramm. 1=aus, 2-3=fein, 5+=aggressiv.")
                 }
             }
 
@@ -374,7 +374,7 @@ fun FilterPanel(
                             step = 0.2f,
                             format = { "${"%.1f".format(-it)} dB" },
                             onValueChange = { update(localConfig.copy(limiterThresholdDb = -it)) },
-                            tooltip = "Obergrenze. Alles darueber wird abgeschnitten."
+                            tooltip = "Obergrenze. Alles darüber wird abgeschnitten."
                         )
                     }
                 }
@@ -397,7 +397,7 @@ fun FilterPanel(
                             valueRange = 0.5f..10f, step = 0.5f,
                             format = { "${it.roundToInt()} dB" },
                             onValueChange = { update(localConfig.copy(spectralGatingSoftness = it)) },
-                            tooltip = "Uebergangsbreite in dB. 2=scharf, 5=normal, 10=sehr weich."
+                            tooltip = "Übergangsbreite in dB. 2=scharf, 5=normal, 10=sehr weich."
                         )
                     }
                 }
@@ -450,7 +450,7 @@ fun FilterPanel(
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     StepSliderInt("Attack", localConfig.expanderAttackFrames, 0..20, 1, { "$it" },
                                         { update(localConfig.copy(expanderAttackFrames = it)) }, Modifier.weight(1f),
-                                        tooltip = "Oeffnungszeit in Frames.")
+                                        tooltip = "Öffnungszeit in Frames.")
                                     StepSliderInt("Release", localConfig.expanderReleaseFrames, 0..50, 1, { "$it" },
                                         { update(localConfig.copy(expanderReleaseFrames = it)) }, Modifier.weight(1f),
                                         tooltip = "Schliesszeit in Frames.")
@@ -470,7 +470,7 @@ fun FilterPanel(
                             label = "Kernel", value = localConfig.medianKernelSize,
                             valueRange = 1..10, step = 1, format = { "${it}x${it}" },
                             onValueChange = { v -> update(localConfig.copy(medianKernelSize = v.coerceIn(1, 10))) },
-                            tooltip = "Groesse des Glaettungs-Fensters."
+                            tooltip = "Grösse des Glättungs-Fensters."
                         )
                     }
                 }

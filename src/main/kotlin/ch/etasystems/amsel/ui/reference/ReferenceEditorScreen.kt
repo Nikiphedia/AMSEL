@@ -171,7 +171,7 @@ fun ReferenceEditorScreen(
                 }
                 zoomedData = zoomed
 
-                statusText = "${file.name} — ${segment.durationSec.toInt()}s — Ausschnitt waehlen"
+                statusText = "${file.name} — ${segment.durationSec.toInt()}s — Ausschnitt wählen"
                 isLoading = false
 
                 // Versuche Art aus Dateiname zu extrahieren (xc_12345 → XC-Metadaten)
@@ -298,7 +298,7 @@ fun ReferenceEditorScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     // ZURUECK-BUTTON (prominent, links)
                     IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurueck zum Hauptmodus",
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück zum Hauptmodus",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp))
                     }
@@ -319,7 +319,7 @@ fun ReferenceEditorScreen(
                             // Windows-Dialog mit Adresszeile, Mehrfachauswahl
                             mitDateidialog {
                                 val gewaehlt = Dateidialog.oeffnen(
-                                    titel = "Audiodateien fuer Referenzen",
+                                    titel = "Audiodateien für Referenzen",
                                     filter = listOf(Dateidialog.Filter("Audio (WAV, MP3, FLAC, M4A)", listOf("wav", "mp3", "flac", "ogg", "m4a", "m4p"))),
                                     mehrere = true
                                 )
@@ -356,7 +356,7 @@ fun ReferenceEditorScreen(
                         ) {
                             Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("${unverifiedEntries.size} XC pruefen")
+                            Text("${unverifiedEntries.size} XC prüfen")
                         }
                     }
 
@@ -575,7 +575,7 @@ fun ReferenceEditorScreen(
                             Icon(Icons.Default.LibraryMusic, null, modifier = Modifier.size(64.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
                             Spacer(Modifier.height(12.dp))
-                            Text("Dateien importieren oder XC-Downloads pruefen",
+                            Text("Dateien importieren oder XC-Downloads prüfen",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                         }
@@ -657,7 +657,7 @@ fun ReferenceEditorScreen(
                         }
 
                         // Qualitaet
-                        Text("Qualitaet:", style = MaterialTheme.typography.labelSmall)
+                        Text("Qualität:", style = MaterialTheme.typography.labelSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             for (q in listOf("A", "B", "C", "D")) {
                                 FilterChip(
@@ -764,7 +764,7 @@ fun ReferenceEditorScreen(
                                 val seg = audioSegment ?: return@Button
                                 scope.launch {
                                     isClassifying = true
-                                    statusText = "BirdNET Analyse laeuft..."
+                                    statusText = "BirdNET Analyse läuft..."
                                     try {
                                         val sub = seg.subRangeSec(viewStartSec, viewEndSec)
                                         classificationResults = withContext(Dispatchers.IO) {
@@ -866,7 +866,7 @@ fun ReferenceEditorScreen(
                         ) {
                             Icon(Icons.Default.SkipNext, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Ueberspringen")
+                            Text("Überspringen")
                         }
 
                         // Statistik
@@ -881,7 +881,7 @@ fun ReferenceEditorScreen(
                                 val totalRefs = refStore.getTotalEntryCount()
                                 val verifiedRefs = refStore.getVerifiedCount()
                                 val speciesCount = refStore.getSpeciesCount()
-                                Text("$totalRefs Eintraege ($verifiedRefs verifiziert)", style = MaterialTheme.typography.labelSmall)
+                                Text("$totalRefs Einträge ($verifiedRefs verifiziert)", style = MaterialTheme.typography.labelSmall)
                                 Text("$speciesCount Arten", style = MaterialTheme.typography.labelSmall)
                                 for (coll in collections) {
                                     val count = refStore.getEntries(coll.id).size

@@ -53,14 +53,14 @@ fun ExportSettingsDialog(
                         onClick = {
                             freqMinKHz = "0"; freqMaxKHz = "16"; freqStepKHz = "2"; maxFreqKHz = "16"
                         },
-                        label = { Text("Voegel") }
+                        label = { Text("Vögel") }
                     )
                     FilterChip(
                         selected = false,
                         onClick = {
                             freqMinKHz = "15"; freqMaxKHz = "125"; freqStepKHz = "10"; maxFreqKHz = "125"
                         },
-                        label = { Text("Fledermaeuse") }
+                        label = { Text("Fledermäuse") }
                     )
                     FilterChip(
                         selected = false,
@@ -159,7 +159,7 @@ fun ExportSettingsDialog(
                 OutlinedTextField(
                     value = rowLengthCm,
                     onValueChange = { rowLengthCm = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Zeilenlaenge") },
+                    label = { Text("Zeilenlänge") },
                     suffix = { Text("cm") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -205,7 +205,7 @@ fun ExportSettingsDialog(
                 HorizontalDivider()
 
                 // Geographie (global)
-                Text("Standort (fuer BirdNET-Artfilter):", style = MaterialTheme.typography.labelMedium)
+                Text("Standort (für BirdNET-Artfilter):", style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(
                     value = locationName,
                     onValueChange = { locationName = it },
@@ -224,13 +224,13 @@ fun ExportSettingsDialog(
                     OutlinedTextField(
                         value = lonStr,
                         onValueChange = { lonStr = it.filter { c -> c.isDigit() || c == '.' || c == '-' } },
-                        label = { Text("Laengengrad") },
+                        label = { Text("Längengrad") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Text(
-                    "Default: Zuerich (47.4, 8.5). Filtert BirdNET auf regional vorkommende Arten.",
+                    "Default: Zürich (47.4, 8.5). Filtert BirdNET auf regional vorkommende Arten.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 )

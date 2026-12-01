@@ -275,7 +275,7 @@ class ClassificationManager(
                 if (speciesName.isBlank()) {
                     _state.update { it.copy(isSearching = false) }
                     onStateChanged()
-                    onStatusUpdate("Keine Art erkannt — zuerst BirdNET Scan durchfuehren", null)
+                    onStatusUpdate("Keine Art erkannt — zuerst BirdNET Scan durchführen", null)
                     return@launch
                 }
 
@@ -328,7 +328,7 @@ class ClassificationManager(
                     if (genusRecordings.isEmpty()) {
                         _state.update { it.copy(isSearching = false, searchProgress = 0f) }
                         onStateChanged()
-                        onStatusUpdate(null, "Keine Referenz-Sonogramme fuer $sciName. Download starten?")
+                        onStatusUpdate(null, "Keine Referenz-Sonogramme für $sciName. Download starten?")
                         return@launch
                     }
                     refRecordings = genusRecordings
@@ -424,7 +424,7 @@ class ClassificationManager(
             return
         }
         if (!analyseStartLaeuft.compareAndSet(false, true)) return
-        onStatusUpdate("Pruefe BirdNET (Python)...", null)
+        onStatusUpdate("Prüfe BirdNET (Python)...", null)
         scope.launch {
             try {
                 scanBirdNetInternal(regionAnnotationId)
@@ -452,7 +452,7 @@ class ClassificationManager(
             return
         }
         if (!analyseStartLaeuft.compareAndSet(false, true)) return
-        onStatusUpdate("Pruefe BirdNET (Python)...", null)
+        onStatusUpdate("Prüfe BirdNET (Python)...", null)
         scope.launch {
             try {
                 if (BirdNetBridge.isAvailable()) scanBirdNetInternal(regionAnnotationId = null) else detectEvents()
@@ -478,7 +478,7 @@ class ClassificationManager(
 
         if (!onnxClassifier.isAvailable() && !BirdNetBridge.isAvailable()) {
             logger.debug("[FullScan] Kein Classifier verfuegbar (weder ONNX noch Python-Bridge)")
-            onStatusUpdate("BirdNET nicht verfuegbar — ONNX-Modell in ~/Documents/AMSEL/models/ ablegen oder Python + birdnetlib installieren", null)
+            onStatusUpdate("BirdNET nicht verfügbar — ONNX-Modell in ~/Documents/AMSEL/models/ ablegen oder Python + birdnetlib installieren", null)
             return
         }
 
@@ -684,7 +684,7 @@ class ClassificationManager(
                 if (filteredResults.isEmpty() && allResults.isNotEmpty()) {
                     onProcessingChanged(false)
                     onStatusUpdate(
-                        "BirdNET: ${allResults.size} Detektionen, aber keine im aktiven Artenset — Filter pruefen?",
+                        "BirdNET: ${allResults.size} Detektionen, aber keine im aktiven Artenset — Filter prüfen?",
                         ""
                     )
                     return@launch
@@ -834,7 +834,7 @@ class ClassificationManager(
                     topN = 0
                 )
             } else {
-                throw IllegalStateException("ONNX nicht verfuegbar")
+                throw IllegalStateException("ONNX nicht verfügbar")
             }
         } catch (e: CancellationException) {
             throw e  // Abbruch durchreichen, kein Fallback
@@ -858,7 +858,7 @@ class ClassificationManager(
             } else {
                 // Nicht als "keine Treffer" enden lassen: der Aufrufer zeigt die Meldung in der Statuszeile.
                 logger.error("Weder ONNX noch Python-Bridge verfuegbar")
-                throw IllegalStateException("Weder BirdNET-ONNX-Modell noch Python-Bridge verfuegbar (${e.message})", e)
+                throw IllegalStateException("Weder BirdNET-ONNX-Modell noch Python-Bridge verfügbar (${e.message})", e)
             }
         }
 
@@ -877,7 +877,7 @@ class ClassificationManager(
                 "Klassifikation ${PerformanceLog.f1(PerformanceLog.msSeit(klassStart))} ms " +
                 "(Umtakten ${PerformanceLog.f1(stats?.resampleMs ?: 0.0)} ms, Inferenz ${PerformanceLog.f1(stats?.inferenzMs ?: 0.0)} ms), " +
                 "${rawResults.size} Treffer, Filter ${if (useFiltered) "an" else "aus"}" +
-                (kanalSamples?.let { ", ${it.size} Kanaele einzeln, erkannt ab ${settings.mehrkanalMindestens}" } ?: "")
+                (kanalSamples?.let { ", ${it.size} Kanäle einzeln, erkannt ab ${settings.mehrkanalMindestens}" } ?: "")
         )
 
         // Zeitstempel auf absolute Position verschieben
@@ -1194,7 +1194,7 @@ class ClassificationManager(
                     )
                     annotationManager.addAnnotation(fallback, spectrogramData = data)
                     onProcessingChanged(false)
-                    onStatusUpdate("Gleichmaessiges Signal -- gesamter Bereich markiert", null)
+                    onStatusUpdate("Gleichmässiges Signal -- gesamter Bereich markiert", null)
                     return@launch
                 }
 
@@ -1290,7 +1290,7 @@ class ClassificationManager(
         if (!xenoCantoApi.hasApiKey()) {
             _state.update { it.copy(showApiKeyDialog = true) }
             onStateChanged()
-            onStatusUpdate("API-Key benoetigt fuer Download", null)
+            onStatusUpdate("API-Key benötigt für Download", null)
             return
         }
         referenceDownloader.startDownload(speciesList, maxPerSpecies)

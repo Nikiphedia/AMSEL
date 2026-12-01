@@ -61,11 +61,11 @@ class ScanHerkunftTest {
             erkennung("6", "b", "birdnet-v3")                              // andere Datei
         )
         val v = ScanHerkunft.vorhanden(liste, "a", "a").associateBy { it.bezeichnung }
-        assertEquals(setOf("BirdNET V3.0", "Perch 2.0", "Import aus Tabelle", "Aelterer Scan (Modell nicht vermerkt)"), v.keys)
+        assertEquals(setOf("BirdNET V3.0", "Perch 2.0", "Import aus Tabelle", "Älterer Scan (Modell nicht vermerkt)"), v.keys)
         assertEquals(2, v.getValue("BirdNET V3.0").anzahl)
         assertEquals(1, v.getValue("BirdNET V3.0").bestaetigt)
         assertEquals(1, v.getValue("Perch 2.0").abgelehnt)
-        assertTrue(v.getValue("Aelterer Scan (Modell nicht vermerkt)").aelterScan)
+        assertTrue(v.getValue("Älterer Scan (Modell nicht vermerkt)").aelterScan)
         assertEquals("perch-v2", ScanHerkunft.artFuerDatei("perch_v2.onnx"))
     }
 }

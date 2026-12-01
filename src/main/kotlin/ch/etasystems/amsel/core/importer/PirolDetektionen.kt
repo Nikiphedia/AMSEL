@@ -252,13 +252,13 @@ object PirolRescan {
         val abgebrochen = status == "ABORTED" || status == "RUNNING"
         val angaben = buildList {
             meta?.zahl("confidenceThreshold")?.let { add("Schwelle " + String.format(Locale.US, "%.2f", it)) }
-            meta?.zahl("overlapPercent")?.let { add("Ueberlappung ${it.toInt()} %") }
+            meta?.zahl("overlapPercent")?.let { add("Überlappung ${it.toInt()} %") }
             meta?.zahl("detectionCount")?.let { add("${it.toInt()} Detektionen") }
             if (abgebrochen) {
                 val gescannt = meta?.zahl("scannedSec")
                 val gesamt = meta?.zahl("totalSec")
                 add(
-                    "abgebrochen, unvollstaendig" +
+                    "abgebrochen, unvollständig" +
                         if (gescannt != null && gesamt != null && gesamt > 0) " (${(100 * gescannt / gesamt).toInt()} % gescannt)" else ""
                 )
             }

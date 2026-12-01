@@ -39,7 +39,7 @@ fun ComparisonSettingsDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Globale Standort-Einstellungen
                 Text(
-                    "Standort (fuer regionale Artfilterung)",
+                    "Standort (für regionale Artfilterung)",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -61,7 +61,7 @@ fun ComparisonSettingsDialog(
                     OutlinedTextField(
                         value = lonText,
                         onValueChange = { lonText = it },
-                        label = { Text("Laengengrad") },
+                        label = { Text("Längengrad") },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
@@ -79,7 +79,7 @@ fun ComparisonSettingsDialog(
                 // MFCC Basis
                 AlgorithmOption(
                     title = "MFCC Basis",
-                    description = "26-dim Summary + Cosine Similarity. Schnell, gute Grundqualitaet.",
+                    description = "26-dim Summary + Cosine Similarity. Schnell, gute Grundqualität.",
                     selected = selected == ComparisonAlgorithm.MFCC_BASIC,
                     enabled = true,
                     onClick = { selected = ComparisonAlgorithm.MFCC_BASIC }
@@ -98,7 +98,7 @@ fun ComparisonSettingsDialog(
                 AlgorithmOption(
                     title = "ONNX EfficientNet",
                     description = if (onnxAvailable) {
-                        "Mel-Spektrogramm Embedding via EfficientNet. Hoechste Genauigkeit."
+                        "Mel-Spektrogramm Embedding via EfficientNet. Höchste Genauigkeit."
                     } else {
                         "Kein ONNX-Modell gefunden. Legen Sie efficientnet_bird.onnx in %APPDATA%/AMSEL/models/ ab."
                     },
@@ -111,9 +111,9 @@ fun ComparisonSettingsDialog(
                 AlgorithmOption(
                     title = "Embedding Vektor-Suche",
                     description = if (embeddingModelAvailable) {
-                        "BirdNET-Embedding + lokale Vektor-Datenbank. Findet die aehnlichsten konkreten Aufnahmen."
+                        "BirdNET-Embedding + lokale Vektor-Datenbank. Findet die ähnlichsten konkreten Aufnahmen."
                     } else {
-                        "MFCC-Pseudo-Embedding (43-dim) + Vektor-Suche. Kein ONNX-Modell noetig."
+                        "MFCC-Pseudo-Embedding (43-dim) + Vektor-Suche. Kein ONNX-Modell nötig."
                     },
                     selected = selected == ComparisonAlgorithm.EMBEDDING,
                     enabled = true,
@@ -125,9 +125,9 @@ fun ComparisonSettingsDialog(
                 AlgorithmOption(
                     title = "BirdNET V2.4 (6000+ Arten)",
                     description = if (birdnetAvailable) {
-                        "Offizielles BirdNET-Modell via Python. Erkennt 6000+ Vogelarten, Fledermaeuse, Amphibien. Beste Genauigkeit."
+                        "Offizielles BirdNET-Modell via Python. Erkennt 6000+ Vogelarten, Fledermäuse, Amphibien. Beste Genauigkeit."
                     } else {
-                        "Benoetigt Python + birdnetlib (pip install birdnetlib). Nicht installiert."
+                        "Benötigt Python + birdnetlib (pip install birdnetlib). Nicht installiert."
                     },
                     selected = selected == ComparisonAlgorithm.BIRDNET,
                     enabled = birdnetAvailable,
@@ -139,7 +139,7 @@ fun ComparisonSettingsDialog(
                 AlgorithmOption(
                     title = "BirdNET V3.0 (11000+ Arten)",
                     description = if (birdnetV3Available) {
-                        "BirdNET+ V3.0 via ONNX Runtime. 11K Arten, 32kHz. Schnell, kein Python noetig."
+                        "BirdNET+ V3.0 via ONNX Runtime. 11K Arten, 32kHz. Schnell, kein Python nötig."
                     } else {
                         "Modell nicht gefunden. Bitte birdnet_v3.onnx in Documents/AMSEL/models/ ablegen."
                     },

@@ -92,7 +92,7 @@ fun CandidatePanel(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(28.dp)
                 ) {
-                    Text("Art hinzufuegen", style = MaterialTheme.typography.labelSmall)
+                    Text("Art hinzufügen", style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -213,7 +213,7 @@ fun CandidatePanel(
 
             if (candidates.isEmpty() && !isAddingSpecies) {
                 Text(
-                    "Keine Kandidaten — Art manuell hinzufuegen",
+                    "Keine Kandidaten — Art manuell hinzufügen",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     modifier = Modifier.padding(vertical = 4.dp)

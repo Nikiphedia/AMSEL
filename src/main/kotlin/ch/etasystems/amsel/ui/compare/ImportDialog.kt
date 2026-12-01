@@ -63,7 +63,7 @@ internal fun CompareImportDialog(
                                 if (file != null) onImportFile(file)
                             }
                         }) {
-                            Text("Datei waehlen...")
+                            Text("Datei wählen...")
                         }
                     }
                     1 -> {
@@ -136,7 +136,7 @@ internal fun CompareImportDialog(
 }
 
 internal suspend fun showFileChooser(): File? = Dateidialog.oeffnen(
-    titel = "Datei oeffnen (Audio oder Sonogramm-Bild)",
+    titel = "Datei öffnen (Audio oder Sonogramm-Bild)",
     filter = listOf(
         Dateidialog.Filter("Audio-Dateien (WAV, MP3, FLAC, OGG, M4A)", listOf("wav", "mp3", "flac", "ogg", "m4a", "aac")),
         Dateidialog.Filter("Sonogramm-Bilder (PNG, JPG)", listOf("png", "jpg", "jpeg"))

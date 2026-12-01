@@ -198,7 +198,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                 val laden = ladenFuer(e)
                 if (!laden) {
                     z.stand = Stand.UEBERSPRUNGEN
-                    z.meldung = "nicht gewaehlt"
+                    z.meldung = "nicht gewählt"
                     continue
                 }
                 z.stand = Stand.LAEUFT
@@ -228,11 +228,11 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                     }
                     var gescannt = false
                     if (scannen) {
-                        z.meldung = "pruefe vorhandene Erkennungen..."
+                        z.meldung = "prüfe vorhandene Erkennungen..."
                         val antwort = entscheide(name)
                         when {
                             antwort == null -> { abbrechen = true; z.stand = Stand.UEBERSPRUNGEN; z.meldung = "Stapel abgebrochen"; break }
-                            antwort.modellDatei == null -> teile += "Scan uebersprungen"
+                            antwort.modellDatei == null -> teile += "Scan übersprungen"
                             else -> {
                                 z.meldung = "scannen (${ScanHerkunft.artFuerDatei(antwort.modellDatei)})..."
                                 viewModel.stapelScan(antwort.modellDatei, antwort.auchAeltere)
@@ -269,14 +269,14 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
             OutlinedButton(enabled = !laeuft, onClick = {
                 scope.launch {
                     Dateidialog.oeffnen(
-                        titel = "Ordner fuer den Stapel",
+                        titel = "Ordner für den Stapel",
                         startOrdner = ordner,
                         ordnerErlaubt = true
                     ).firstOrNull()?.let { gewaehlt -> durchsuchen(if (gewaehlt.isDirectory) gewaehlt else gewaehlt.absoluteFile.parentFile) }
                 }
             }) { Text("Ordner...") }
             Text(
-                ordner?.path ?: "Ordner waehlen (Pfad in der Adresszeile eingeben, dann Oeffnen)",
+                ordner?.path ?: "Ordner wählen (Pfad in der Adresszeile eingeben, dann Öffnen)",
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -314,7 +314,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = pirolScannen, enabled = !laeuft, onCheckedChange = { pirolScannen = it })
-                Text("PIROL-Sessions zusaetzlich mit AMSEL scannen (Modellvergleich)", style = MaterialTheme.typography.bodyMedium)
+                Text("PIROL-Sessions zusätzlich mit AMSEL scannen (Modellvergleich)", style = MaterialTheme.typography.bodyMedium)
             }
         }
         if ((anzahl[StapelArt.AUFNAHME] ?: 0) > 0) {
@@ -339,7 +339,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
             Text("Raven-Tabelle neben jede gescannte Aufnahme (<Name>.amsel.selections.txt)", style = MaterialTheme.typography.bodyMedium)
         }
         if (modelle.isNotEmpty()) {
-            Text("Modell fuer die Scans:", style = MaterialTheme.typography.labelLarge)
+            Text("Modell für die Scans:", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (m in modelle) {
                     Row(verticalAlignment = Alignment.CenterVertically,
@@ -350,7 +350,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                 }
             }
             Text(
-                "Hat eine Datei schon Erkennungen, fragt der Stapel nach: Modell waehlen, ersetzen oder dazu, ueberspringen.",
+                "Hat eine Datei schon Erkennungen, fragt der Stapel nach: Modell wählen, ersetzen oder dazu, überspringen.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -364,7 +364,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                     val scanGewuenscht = pirolScannen || aufnahmenScannen ||
                         sitta == SittaVorgehen.SCANNEN || sitta == SittaVorgehen.BEIDES
                     fehler = when {
-                        hatSitta && sitta == null -> "Bitte waehlen, was mit den Sitta-Aufnahmen geschehen soll."
+                        hatSitta && sitta == null -> "Bitte wählen, was mit den Sitta-Aufnahmen geschehen soll."
                         scanGewuenscht && modelle.isEmpty() -> "Kein Modell vorhanden (Einstellungen > Modelle)."
                         scanGewuenscht -> OnnxBirdNetV3.pruefeAuswahl(modell) ?: ""
                         else -> ""
@@ -373,7 +373,7 @@ private fun StapelInhalt(viewModel: CompareViewModel) {
                 }
             ) { Text("Starten") }
             TextButton(enabled = laeuft && !abbrechen, onClick = { abbrechen = true }) {
-                Text(if (abbrechen && laeuft) "haelt nach der laufenden Datei an..." else "Abbrechen")
+                Text(if (abbrechen && laeuft) "hält nach der laufenden Datei an..." else "Abbrechen")
             }
             Spacer(Modifier.weight(1f))
             val fertig = zeilen.count { it.stand != Stand.WARTET && it.stand != Stand.LAEUFT }

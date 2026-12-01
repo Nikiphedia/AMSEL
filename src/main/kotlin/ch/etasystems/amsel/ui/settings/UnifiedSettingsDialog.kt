@@ -162,7 +162,7 @@ fun UnifiedSettingsDialog(
             onSelectModel = { filename ->
                 // Selbstpruefung vor dem Aktivieren: laedt das Modell und rechnet ein Fenster
                 modellPruefung.launch(kotlinx.coroutines.Dispatchers.Default) {
-                    modellHinweis = "Pruefe $filename ..."
+                    modellHinweis = "Prüfe $filename ..."
                     val grund = OnnxBirdNetV3.pruefeAuswahl(filename)
                     if (grund == null) {
                         modelsConfig = modelsConfig.copy(activeModel = filename)

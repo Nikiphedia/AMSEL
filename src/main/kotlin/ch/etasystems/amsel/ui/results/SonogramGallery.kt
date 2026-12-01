@@ -362,7 +362,7 @@ private fun ReferenceImageLarge(
                 } else if (loadError) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            "Sonogramm nicht verfuegbar",
+                            "Sonogramm nicht verfügbar",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.4f)
                         )

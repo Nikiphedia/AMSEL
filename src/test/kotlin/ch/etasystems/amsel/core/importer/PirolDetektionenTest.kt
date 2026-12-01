@@ -178,8 +178,8 @@ class PirolDetektionenTest {
         val abgebrochen = plan.varianten[1]
         assertEquals("Rescan 29.11.2026 08:15 - BirdNET V3.0", abgebrochen.titel)
         assertTrue(abgebrochen.abgebrochen)
-        assertTrue("abgebrochen, unvollstaendig (25 % gescannt)" in abgebrochen.angaben, abgebrochen.angaben)
-        assertEquals("Schwelle 0.30, Ueberlappung 50 %, 41 Detektionen", plan.varianten[2].angaben)
+        assertTrue("abgebrochen, unvollständig (25 % gescannt)" in abgebrochen.angaben, abgebrochen.angaben)
+        assertEquals("Schwelle 0.30, Überlappung 50 %, 41 Detektionen", plan.varianten[2].angaben)
         assertEquals("Rescan 27.11.2026 12:00", plan.varianten[3].titel)
         assertTrue(plan.hinweise.any { "3 Rescan-Variante(n)" in it })
 

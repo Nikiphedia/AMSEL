@@ -73,7 +73,7 @@ Benoetigt Python 3.12: `pip install birdnet`
 
 ```
 +--------------------------------------------------+
-| Toolbar (Datei-Aktionen, Zoom, Klassifikation)   |
+| Menueleiste, Abspielen/Zoom, Reiter, Position    |
 +----------+---------------------------------------+
 |          | Uebersicht (gesamte Aufnahme)         |
 |          +---------------------------------------+
@@ -88,6 +88,7 @@ Benoetigt Python 3.12: `pip install birdnet`
 +----------+---------------------------------------+
 ```
 
+- **Oben**: Menueleiste (Datei, Bearbeiten, Ansicht, Wiedergabe, Analyse, Extras), daneben Knoepfe fuer Abspielen, Stopp und Zoom, die Reiter "Bearbeitung", "Darstellung", "Lautstärke" und "Signal" sowie die Abspielposition. Ganz rechts stehen die eingeschalteten Modi (z.B. "Solo", "nicht gespeichert"). Ist das Fenster schmal, laesst sich die Leiste mit Umschalt + Mausrad seitlich schieben
 - **Links oben**: Datei-Liste mit Fortschrittsbalken und Verifikations-Counter
 - **Links unten**: Annotations-Panel (Markierungen mit Messwerten)
 - **Mitte**: Sonogramm (Uebersicht + Zoom + Zeitleiste)
@@ -110,7 +111,7 @@ Von einer Aufnahme mit mehreren Kanaelen wird ein Kanal geladen. Einstellungen �
 Lange Dateien werden beim Import nicht als Ganzes in den Speicher geladen. Sie werden in Abschnitte (Slices) geteilt, deren Laenge in den Einstellungen festgelegt ist.
 
 ### So geht's
-1. **Import-Button** (Ordnersymbol) oder "Projekt oeffnen" in der Toolbar klicken: beide zeigen den Dateidialog von Windows
+1. Menue "Datei" → "Öffnen / Importieren..." oder "Projekt öffnen...": beide zeigen den Dateidialog von Windows
 2. Datei waehlen, oder den Pfad ins Feld "Dateiname" eintippen oder einfuegen und mit Enter bestaetigen. Mehrere Dateien lassen sich zusammen waehlen. Fuer eine PIROL-Session das ZIP oder die Datei `session.json` im Session-Ordner waehlen
 3. AMSEL erkennt selbst, was gewaehlt wurde, und laedt es. Kennt AMSEL eine Datei nicht, erscheint ein Dialog mit der Meldung dazu
 4. Alternativ **Drag & Drop**: Datei oder Ordner vom Explorer ins Programmfenster ziehen
@@ -129,8 +130,9 @@ Lange Dateien werden beim Import nicht als Ganzes in den Speicher geladen. Sie w
 | GPX-Tracklog | Positionen der geladenen Aufnahmen (siehe Abschnitt 12) |
 | Sonogramm-Bild (PNG, JPG) | wird ohne Audio geladen |
 
-Die Knoepfe fuer Raven-Tabelle und GPX in der Toolbar bleiben; sie tun dasselbe wie der Import-Dialog fuer diese Dateien.
-4. Der Frequenzbereich wird automatisch erkannt:
+Im Menue "Datei" gibt es fuer Raven-Tabelle und GPX zusaetzlich eigene Eintraege; sie tun dasselbe wie der Import-Dialog fuer diese Dateien.
+
+Der Frequenzbereich wird automatisch erkannt:
    - **Vogel-Modus**: bis 16 kHz
    - **Fledermaus-Modus**: bis 125 kHz
 
@@ -144,10 +146,10 @@ Die Knoepfe fuer Raven-Tabelle und GPX in der Toolbar bleiben; sie tun dasselbe 
 - **Klicken und Ziehen** im blauen Bereich verschiebt den Ausschnitt
 - Annotationen werden als farbige Markierungen angezeigt
 
-### Zoom-Steuerung (Toolbar)
-- **+/-**: Hinein-/Herauszoomen
-- **Reset**: Zoom zuruecksetzen (gesamte Aufnahme)
-- **F+/F-**: Frequenz-Zoom (vertikale Vergroesserung)
+### Zoom-Steuerung
+- **Zoom + / Zoom -** in der Leiste oder Menue "Ansicht" → "Hineinzoomen" / "Herauszoomen" (Tasten + und -)
+- **Ganze Aufnahme** (Strg+0): zeigt die gesamte Aufnahme
+- Menue "Ansicht" → "Frequenz vergrössern" / "Frequenz zurücksetzen": Frequenz-Zoom (vertikale Vergroesserung)
 
 ### Spektrogramm-Parameter anpassen
 Unter **Einstellungen → Analyse** koennen die Spektrogramm-Parameter live angepasst werden:
@@ -160,7 +162,7 @@ Aenderungen werden sofort neu berechnet — das aktuelle Spektrogramm wird aktua
 
 ## 6. Wiedergabe
 
-- **Abspielen/Pausieren**: Play-Button in der Toolbar oder Leertaste
+- **Abspielen/Pausieren**: Knopf "Abspielen" in der Leiste, Menue "Wiedergabe" oder Leertaste; **Stopp** mit Esc, **Schleife** mit L
 - Wenn eine **Annotation aktiv** ist, wird nur deren Zeitbereich abgespielt
 - Die **rote Linie** zeigt die aktuelle Abspielposition
 
@@ -168,7 +170,7 @@ Aenderungen werden sofort neu berechnet — das aktuelle Spektrogramm wird aktua
 
 ## 6a. Signal-Ansicht (Oszilloskop und Spektrum)
 
-In der Werkzeugleiste den Modus **"Signal"** waehlen. Gezeigt wird der Ausschnitt der Zoom-Ansicht (hoechstens 6 Mio. Samples).
+In der Leiste den Reiter **"Signal"** waehlen. Gezeigt wird der Ausschnitt der Zoom-Ansicht (hoechstens 6 Mio. Samples).
 
 **Oszilloskop:**
 - Mausrad zoomt bis auf einzelne Samples; ein Teilbereich laesst sich mit der Maus aufziehen
@@ -189,19 +191,17 @@ Pulse und Spektrum lassen sich kopieren und als CSV speichern.
 ## 7. Markierungen (Annotationen)
 
 ### Manuell markieren
-1. **Auswahlmodus** (Stift-Symbol) in der Toolbar aktivieren
+1. Menue "Bearbeiten" → "Bereich auswählen"
 2. **Rechteck ziehen** ueber den gewuenschten Bereich im Zoom-Sonogramm
-3. **"Markierung erstellen"** klicken
+3. Den roten Knopf **"Markieren"** in der Leiste klicken (oder "Bearbeiten" → "Auswahl markieren")
 4. Die Annotation erscheint in der Seitenleiste links
 
 ### Auto-Erkennung (Event Detection)
-1. Klicken Sie auf das **Blitz-Symbol** in der Toolbar
-2. AMSEL erkennt einzelne Lautaeusserungen energiebasiert
-3. Erkannte Events werden automatisch als Annotationen angelegt
+Ist kein Klassifikationsmodell eingerichtet, erkennt "Analyse" → "Scan (BirdNET)..." einzelne Lautaeusserungen energiebasiert und legt sie als Annotationen an.
 
 ### Gummiband-Editing
 1. Annotation auswaehlen (Klick in Seitenleiste)
-2. **Editier-Modus** aktivieren
+2. Menue "Bearbeiten" → "Markierung bearbeiten (Ränder ziehen)"
 3. **Raender ziehen**: Links/Rechts = Zeitbereich, Oben/Unten = Frequenzbereich
 4. **Mitte ziehen**: gesamte Annotation verschieben
 
@@ -245,7 +245,7 @@ Im **Dateipanel links** wird pro Audio-Datei angezeigt:
 
 ### Full-File-Scan
 1. Audio importieren
-2. Klicken Sie auf das **Musiknoten-Symbol** in der Toolbar
+2. Menue "Analyse" → "Scan (BirdNET)..." (oder F5)
 3. BirdNET analysiert die gesamte Aufnahme in 3-Sekunden-Chunks
 4. Erkannte Arten erscheinen als farbige Annotationen im Sonogramm
 5. In der Seitenleiste: Arten gruppiert nach hoechster Konfidenz
@@ -266,7 +266,7 @@ Unter Einstellungen → Tab "Analyse" → "Stille Abschnitte ueberspringen" laes
 Menue "Analyse" → "Stapelverarbeitung...": PIROL-Sessions, Aufnahmen und Sitta-Aufnahmen in einem Durchgang scannen (Sitta-Tabellen werden eingelesen). Je Eintrag entsteht ein Projekt und eine Tabelle `<Name>.amsel.selections.txt` neben der Aufnahme. Die naechste Datei wird schon gelesen, waehrend die aktuelle rechnet. Die Liste zeigt Datum und Dauer je Eintrag.
 
 ### Artenuebersicht (viele Projekte)
-Menue "Analyse" → "Artenuebersicht (viele Projekte)...": alle Arten aus mehreren Projekten, je Art bestaetigen oder verwerfen, nach Tag, Geraet und Ort. CSV-Export und Karte.
+Menue "Analyse" → "Artenübersicht (viele Projekte)...": alle Arten aus mehreren Projekten, je Art bestaetigen oder verwerfen, nach Tag, Geraet und Ort. CSV-Export und Karte.
 
 ### Modellvergleich
 Menue "Ansicht" → "Modellvergleich": stellt die Ergebnisse verschiedener Modelle (z. B. BirdNET und Perch) je Stelle nebeneinander, mit Artenuebersicht, CSV, Sonogramm und Karte nach Quelle.
@@ -275,12 +275,12 @@ Menue "Ansicht" → "Modellvergleich": stellt die Ergebnisse verschiedener Model
 Menue "Ansicht" → "Karte" (eigenes Fenster): OpenStreetMap, swisstopo Landeskarte oder Luftbild, Weg aus `track.gpx`, Erkennungen nach Status. Klick auf eine Erkennung springt ins Sonogramm, Leertaste spielt ab. Kacheln werden unter `Dokumente\AMSEL\kartencache` zwischengespeichert.
 
 ### Einzelsegment-Analyse
-1. Annotation auswaehlen
-2. Klassifikations-Button klicken
+1. Rechtsklick auf die Annotation im Sonogramm
+2. "BirdNET analysieren" waehlen
 3. BirdNET klassifiziert nur diesen Zeitbereich
 
 ### Standort-Filter
-In den Einstellungen (Zahnrad) → Tab "Allgemein" koennen Sie Ihren Standort eingeben. BirdNET filtert dann auf regional vorkommende Arten.
+In den Einstellungen (Menue "Extras" → "Einstellungen...") → Tab "Allgemein" koennen Sie Ihren Standort eingeben. BirdNET filtert dann auf regional vorkommende Arten.
 
 ---
 
@@ -308,14 +308,14 @@ Siehe Abschnitt 12.
 AMSEL unterstuetzt das Raven Pro TSV-Format fuer Annotationstabellen.
 
 ### Export (Raven Selection Table)
-1. Klicken Sie auf das **Export-Symbol** in der Toolbar
-2. "Raven Selection Table" waehlen
-3. Speicherort waehlen → .txt Datei wird erstellt
+1. Menue "Datei" → "Report exportieren (PDF + CSV)"
+2. Nacheinander fragt AMSEL nach dem Speicherort fuer PDF, CSV und Raven-Tabelle; was nicht gebraucht wird, mit "Abbrechen" ueberspringen
+3. Die Raven-Tabelle wird als `<Name>.selections.txt` gespeichert
 - Format: Tab-getrennt, Spalten: `Selection`, `Begin Time (s)`, `End Time (s)`, `Low Freq (Hz)`, `High Freq (Hz)`, `Species`, `Confidence` usw.
 
 ### Import (Raven Selection Table)
-1. Klicken Sie auf das **Raven-Import-Symbol** in der Toolbar (Tabellen-Icon)
-   - Der Button ist nur aktiv wenn eine Audio-Datei geladen ist
+1. Menue "Datei" → "Raven Selection Table importieren..." (oder ueber "Öffnen / Importieren...")
+   - Der Eintrag ist nur aktiv, wenn eine Audio-Datei geladen ist
 2. .txt Datei waehlen (Raven Pro TSV-Format)
 3. AMSEL importiert alle gueltigen Zeilen als Annotationen
 4. Falls die Tabelle GPS-Spalten enthaelt (`Latitude`, `Longitude`, `Altitude (m)`), werden diese als Aufnahme-Metadaten gesetzt
@@ -346,7 +346,7 @@ AMSEL uebernimmt dabei:
 
 - **Weitere Kandidaten und GPS-Genauigkeit:** Liegt `detections.jsonl` in der Session, uebernimmt AMSEL daraus die weiteren Kandidaten je Erkennung (unterhalb der Konfidenz der Erkennung) und die GPS-Genauigkeit ("± N m" in der Annotationsliste)
 
-**Ganze Session laden:** Ueber "Oeffnen / Importieren..." den Session-Ordner oder das ZIP waehlen: AMSEL laedt Aufnahmen, Tabelle und `track.gpx` in einem Schritt. Hat die Session Rescan-Varianten (`recording.rescan-<id>.selections.txt`), fragt AMSEL, welche Tabelle geladen wird. Vorgeschlagen ist das Original; fehlt es, die neueste vollstaendige Variante.
+**Ganze Session laden:** Ueber "Öffnen / Importieren..." den Session-Ordner oder das ZIP waehlen: AMSEL laedt Aufnahmen, Tabelle und `track.gpx` in einem Schritt. Hat die Session Rescan-Varianten (`recording.rescan-<id>.selections.txt`), fragt AMSEL, welche Tabelle geladen wird. Vorgeschlagen ist das Original; fehlt es, die neueste vollstaendige Variante.
 
 Wissenschaftliche Namen, die sich zwischen Modellversionen geaendert haben, erkennt AMSEL ueber eine Alias-Liste in beiden Schreibweisen.
 
@@ -363,7 +363,7 @@ Wenn Aufnahmen mit einem GPS-Logger oder Smartphone begleitet werden, koennen di
 
 ### Ablauf
 1. Alle relevanten Audio-Dateien laden
-2. Klicken Sie auf das **GPX-Import-Symbol** in der Toolbar (GPS-Icon)
+2. Menue "Datei" → "GPX-Tracklog importieren..."
 3. GPX-Datei waehlen
 4. AMSEL matcht jede Audio-Datei mit dem zeitlich naechsten GPS-Punkt
 5. Statusmeldung: "GPX-Import: GPS fuer X von Y Dateien gesetzt"
@@ -378,7 +378,7 @@ Die GPS-Daten werden in den Aufnahme-Metadaten gespeichert und erscheinen im Aud
 
 ## 13. Rauschfilter
 
-Oeffnen Sie das Filter-Panel mit dem **Filter-Symbol** in der Toolbar.
+Das Filter-Panel oeffnet der Reiter **"Bearbeitung"** in der Leiste. Ein Doppelklick auf den Reiter schaltet die Filter aus und wieder ein.
 
 ### Filter-Kette (Reihenfolge)
 1. **Noise-Filter** → 2. **Expander/Gate** → 3. **Limiter** → 4. **Bandpass** → 5. **Median**
@@ -426,7 +426,7 @@ Filtereinstellungen koennen als benannte Presets gespeichert und geladen werden 
 
 ### Sonogramm-PNG
 1. Annotation auswaehlen (oder Zoom-Bereich nutzen)
-2. **Export-Button** klicken
+2. Menue "Datei" → "Ausschnitt exportieren (Bild / Audio)..."
 3. Format: PNG mit 600 DPI und eingebetteten Metadaten
 4. S/W-Modus umschalten fuer Publikationen
 
@@ -436,22 +436,22 @@ Filtereinstellungen koennen als benannte Presets gespeichert und geladen werden 
 
 ### PDF-Bericht
 - Zusammenfassung + Annotationstabelle mit akustischen Messwerten
-- Klick auf "Bericht exportieren" in der Toolbar
+- Menue "Datei" → "Report exportieren (PDF + CSV)"
 
 ### CSV-Artenliste
 - Zeitstempel, BirdNET-Konfidenz, Peak-Frequenz, Bandbreite, SNR
-- Klick auf "CSV exportieren" in der Toolbar
+- Menue "Datei" → "Arten-CSV exportieren..."
 
 ### Raven Selection Table
 - Tab-getrenntes TSV, kompatibel mit Raven Pro
-- Klick auf das Export-Symbol → "Raven Selection Table waehlen"
+- Menue "Datei" → "Report exportieren (PDF + CSV)", dritter Speicherdialog (Abschnitt 11)
 
 ---
 
 ## 15. Projekt-Verwaltung
 
 ### Projekt speichern
-- **Strg+S** oder Speichern-Symbol in der Toolbar
+- **Strg+S** oder Menue "Datei" → "Projekt speichern"
 - Format: `.amsel.json` (JSON, lesbar)
 - Auto-Save alle 5 Minuten
 
@@ -460,7 +460,7 @@ Beim ersten Speichern einer Sitzung legt AMSEL den vorherigen Stand als Sicherun
 Wird eine Audiodatei importiert, zu der im selben Ordner bereits ein Projekt liegt, oeffnet AMSEL dieses Projekt.
 
 ### Projekt laden
-- **Ordner-Symbol** → "Projekt oeffnen"
+- Menue "Datei" → "Projekt öffnen..."
 - Oder: Letzte Projekte im Startmenue
 
 ### Mehrere Audio-Dateien
@@ -472,7 +472,7 @@ Wird eine Audiodatei importiert, zu der im selben Ordner bereits ein Projekt lie
 
 ## 16. Einstellungen
 
-Einstellungen oeffnen: Zahnrad-Symbol in der Toolbar.
+Einstellungen oeffnen: Menue "Extras" → "Einstellungen...".
 
 ### Tab: Allgemein
 - Standort (Lat/Lon) fuer BirdNET-Filterung
@@ -502,8 +502,17 @@ Einstellungen oeffnen: Zahnrad-Symbol in der Toolbar.
 | Taste | Funktion |
 |-------|----------|
 | Leertaste | Abspielen / Pausieren |
-| Escape | Auswahlmodus beenden |
+| Escape | Wiedergabe stoppen, Auswahlmodus beenden |
+| L | Schleife ein/aus |
+| + / - | Hinein- / Herauszoomen |
+| Strg+0 | Ganze Aufnahme |
+| F5 | Scan (BirdNET) |
 | Strg+S | Projekt speichern |
+| Strg+Z | Rueckgaengig |
+| Strg+A | Alle Markierungen waehlen |
+| F2 | Markierung umbenennen |
+| Entf | Markierung loeschen |
+| S + Pfeil | Wiedergabe springen |
 
 ---
 

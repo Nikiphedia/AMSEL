@@ -359,7 +359,7 @@ class PlaybackManager(
         }
 
         scope.launch {
-            onStatusUpdate("Lade Audio fuer ${result.scientificName}...")
+            onStatusUpdate("Lade Audio für ${result.scientificName}...")
 
             // Referenz-Aufnahme aus Library suchen
             val recording = referenceLibrary.getRecordingsForSpecies(result.scientificName)
@@ -377,7 +377,7 @@ class PlaybackManager(
                 null
             }
             if (audioFile == null) {
-                onStatusUpdate("Audio nicht verfuegbar")
+                onStatusUpdate("Audio nicht verfügbar")
                 _state.update { it.copy(downloadingReferenceId = "", playingReferenceId = "") }
                 return@launch
             }

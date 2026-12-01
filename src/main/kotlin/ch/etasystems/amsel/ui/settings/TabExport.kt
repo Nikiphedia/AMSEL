@@ -23,8 +23,8 @@ private data class ExportPreset(
 )
 
 private val EXPORT_PRESETS = listOf(
-    ExportPreset("Voegel", "0", "16", "2", "16"),
-    ExportPreset("Fledermaeuse", "15", "125", "10", "125"),
+    ExportPreset("Vögel", "0", "16", "2", "16"),
+    ExportPreset("Fledermäuse", "15", "125", "10", "125"),
     ExportPreset("Insekten", "0", "50", "5", "50"),
 )
 
@@ -66,8 +66,8 @@ internal fun TabExport(
                 ) {
                     Icon(
                         when (preset.name) {
-                            "Voegel" -> Icons.Default.Air
-                            "Fledermaeuse" -> Icons.Default.Nightlife
+                            "Vögel" -> Icons.Default.Air
+                            "Fledermäuse" -> Icons.Default.Nightlife
                             else -> Icons.Default.BugReport
                         },
                         contentDescription = preset.name,

@@ -86,7 +86,7 @@ object ScanHerkunft {
                     bezeichnung = when {
                         schluessel.startsWith("import:") ->
                             "Import aus Tabelle" + (ModellAdapterTabelle.anzeigeName(art).takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
-                        schluessel == "aelter" -> "Aelterer Scan (Modell nicht vermerkt)"
+                        schluessel == "aelter" -> "Älterer Scan (Modell nicht vermerkt)"
                         else -> ModellAdapterTabelle.anzeigeName(art)
                     },
                     anzahl = liste.size,

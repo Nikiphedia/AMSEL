@@ -71,7 +71,7 @@ class ProjectManager(
     fun autoCreateProject(audioFile: File, durationSec: Float, sampleRate: Int, settings: AppSettings) {
         val projectFile = ProjectStore.projectFileFor(audioFile)
         if (projectFile.exists()) {
-            onStatusUpdate("Projekt ${projectFile.name} existiert bereits und bleibt unveraendert - zum Weiterarbeiten das Projekt oeffnen")
+            onStatusUpdate("Projekt ${projectFile.name} existiert bereits und bleibt unverändert - zum Weiterarbeiten das Projekt öffnen")
             return
         }
         val project = AmselProject(

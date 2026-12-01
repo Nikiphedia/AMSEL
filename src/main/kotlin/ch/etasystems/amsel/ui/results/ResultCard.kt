@@ -81,7 +81,7 @@ fun ResultCard(
                         color = MaterialTheme.colorScheme.errorContainer
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("Bild nicht verfuegbar",
+                            Text("Bild nicht verfügbar",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer)
                         }

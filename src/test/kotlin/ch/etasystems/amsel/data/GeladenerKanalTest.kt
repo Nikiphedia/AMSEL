@@ -28,6 +28,6 @@ class GeladenerKanalTest {
     fun `Hinweis in der Dateiliste`() {
         assertEquals("", kanalHinweis(0, 1))
         assertEquals("  -  Kanal 3 von 4", kanalHinweis(3, 4))
-        assertEquals("  -  Mittel aus 2 Kanaelen", kanalHinweis(0, 2))
+        assertEquals("  -  Mittel aus 2 Kanälen", kanalHinweis(0, 2))
     }
 }

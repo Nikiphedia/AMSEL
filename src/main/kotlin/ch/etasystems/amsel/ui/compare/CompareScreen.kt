@@ -243,7 +243,7 @@ fun CompareScreen(
     var tabellenWahl by remember { mutableStateOf<ch.etasystems.amsel.core.importer.ImportPlan?>(null) }
     fun importiereMitWahl(plan: ch.etasystems.amsel.core.importer.ImportPlan) {
         // Ist die Wahl fuer einen anderen Import noch offen, nicht ueberschreiben
-        if (tabellenWahl != null) { viewModel.meldeStatus("Zuerst die Tabelle der offenen PIROL-Session waehlen"); return }
+        if (tabellenWahl != null) { viewModel.meldeStatus("Zuerst die Tabelle der offenen PIROL-Session wählen"); return }
         if (plan.varianten.size > 1) tabellenWahl = plan else viewModel.importiere(plan)
     }
     tabellenWahl?.let { plan ->
@@ -371,7 +371,7 @@ fun CompareScreen(
      * waehlbar, auch ein Ordner. Was gewaehlt wurde, erkennt das Import-Register.
      */
     fun oeffneDateidialog(projektOrdner: Boolean) = waehleDateien(
-        titel = "Oeffnen / Importieren",
+        titel = "Öffnen / Importieren",
         startOrdner = (if (projektOrdner) savedSettings.projectDir else savedSettings.audioImportDir)
             .takeIf { it.isNotBlank() }?.let { File(it) },
         mehrere = true,
@@ -889,7 +889,7 @@ fun CompareScreen(
                 val anzahl = uiState.volumeEnvelope.size
                 val grundDb = uiState.playbackGainDb
                 // Nur Ausgang beim Abhoeren: kein Einfluss auf Sonogramm und Export
-                Text("Abhoerlautstaerke", style = MaterialTheme.typography.labelMedium)
+                Text("Abhörlautstärke", style = MaterialTheme.typography.labelMedium)
                 Slider(
                     value = grundDb,
                     onValueChange = { viewModel.setPlaybackGain(it) },
@@ -905,11 +905,11 @@ fun CompareScreen(
                 Spacer(Modifier.width(12.dp))
                 if (uiState.volumeEnvelopeActive) {
                 Text(
-                    "Fades (Sonogramm, Abhoeren, Export): " + when (anzahl) {
+                    "Fades (Sonogramm, Abhören, Export): " + when (anzahl) {
                         0 -> "kein Punkt"
                         1 -> "1 Punkt (ganze Aufnahme)"
                         else -> "$anzahl Punkte"
-                    } + ". Klick ins Sonogramm setzt einen Punkt, Ziehen verschiebt, Entf loescht.",
+                    } + ". Klick ins Sonogramm setzt einen Punkt, Ziehen verschiebt, Entf löscht.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -919,7 +919,7 @@ fun CompareScreen(
                 TextButton(
                     onClick = { viewModel.clearVolumeEnvelope() },
                     enabled = anzahl > 0
-                ) { Text("Kurve loeschen") }
+                ) { Text("Kurve löschen") }
                 TextButton(onClick = { viewModel.toggleVolumeEnvelope() }) { Text("Kurve aus") }
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -1058,7 +1058,7 @@ fun CompareScreen(
                         UndockablePanel(state = candidatePanelState) {
                             Box(modifier = Modifier.padding(16.dp)) {
                                 Text(
-                                    "Keine Annotation ausgewaehlt",
+                                    "Keine Annotation ausgewählt",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                                 )
@@ -1086,7 +1086,7 @@ fun CompareScreen(
                                     annotationStatsPerFile = uiState.annotationStatsPerFile,
                                     onAddFile = {
                                         waehleDateien(
-                                            titel = "Audiodatei oeffnen",
+                                            titel = "Audiodatei öffnen",
                                             startOrdner = savedSettings.audioImportDir.takeIf { it.isNotBlank() }?.let { File(it) },
                                             filter = listOf(Dateidialog.Filter("Audio", listOf("wav", "mp3", "flac", "ogg", "m4a")))
                                         ) { viewModel.importAudio(it.first()) }
@@ -1331,7 +1331,7 @@ fun CompareScreen(
                                 leadingIcon = { Icon(Icons.Default.Edit, null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Loeschen (Del)") },
+                                text = { Text("Löschen (Del)") },
                                 onClick = {
                                     contextMenuAnnotationId = null
                                     if (annId != null) viewModel.deleteAnnotation(annId)

@@ -58,8 +58,8 @@ fun TabellenWahlDialog(
                     VarianteZeile(v, gewaehlt == i) { gewaehlt = i }
                 }
                 Text(
-                    "Die Aufnahmen sind bei allen gleich. Eine andere Tabelle laesst sich spaeter ueber " +
-                        "Datei > Oeffnen / Importieren dazuladen (Datei recording.rescan-...selections.txt).",
+                    "Die Aufnahmen sind bei allen gleich. Eine andere Tabelle lässt sich später über " +
+                        "Datei > Öffnen / Importieren dazuladen (Datei recording.rescan-...selections.txt).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)

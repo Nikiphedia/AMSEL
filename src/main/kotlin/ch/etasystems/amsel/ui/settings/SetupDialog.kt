@@ -44,7 +44,7 @@ fun SetupDialog(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Waehle die Ordner fuer deine Arbeit.",
+                    "Wähle die Ordner für deine Arbeit.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )
@@ -143,7 +143,7 @@ private fun DirectoryChooserRow(
                     dialogOffen = true
                     scope.launch {
                         try {
-                            Dateidialog.ordner("$label waehlen", path.takeIf { it.isNotBlank() }?.let { File(it) })
+                            Dateidialog.ordner("$label wählen", path.takeIf { it.isNotBlank() }?.let { File(it) })
                                 ?.let { onPathChanged(it.absolutePath) }
                         } finally {
                             dialogOffen = false
@@ -152,6 +152,6 @@ private fun DirectoryChooserRow(
                 }
             },
             contentPadding = PaddingValues(horizontal = 12.dp)
-        ) { Text("Waehlen...") }
+        ) { Text("Wählen...") }
     }
 }

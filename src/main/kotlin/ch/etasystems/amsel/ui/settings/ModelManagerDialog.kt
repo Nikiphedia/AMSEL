@@ -141,7 +141,7 @@ fun ModelManagerDialog(
                             dialogScope.launch {
                                 try {
                                     val onnxFile = Dateidialog.oeffnen(
-                                        titel = "ONNX-Modell auswaehlen",
+                                        titel = "ONNX-Modell auswählen",
                                         startOrdner = modelsDir,
                                         filter = listOf(Dateidialog.Filter("ONNX-Modelle (*.onnx)", listOf("onnx")))
                                     ).firstOrNull()
@@ -161,7 +161,7 @@ fun ModelManagerDialog(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Modell hinzufuegen...")
+                        Text("Modell hinzufügen...")
                     }
 
                     TextButton(onClick = onDismiss) {
@@ -173,7 +173,7 @@ fun ModelManagerDialog(
                 if (knownModels.isNotEmpty() && modelsDir != null) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                     Text(
-                        "Verfuegbare Modelle",
+                        "Verfügbare Modelle",
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
@@ -217,7 +217,7 @@ fun ModelManagerDialog(
                                     Button(
                                         onClick = {
                                             if (known.downloadUrl.isBlank()) {
-                                                downloadError = "Download-URL nicht verfuegbar"
+                                                downloadError = "Download-URL nicht verfügbar"
                                                 return@Button
                                             }
                                             downloadingId = known.id

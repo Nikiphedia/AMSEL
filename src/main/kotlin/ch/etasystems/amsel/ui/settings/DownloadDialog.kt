@@ -341,7 +341,7 @@ fun DownloadDialog(
                         enabled = !downloadProgress.isRunning
                     )
                     Text(
-                        "Alle verfuegbaren Aufnahmen (empfohlen)",
+                        "Alle verfügbaren Aufnahmen (empfohlen)",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -365,7 +365,7 @@ fun DownloadDialog(
 
                 // Info
                 Text(
-                    "${selectedSpecies.size} von ${allSpecies.size} Arten ausgewaehlt. " +
+                    "${selectedSpecies.size} von ${allSpecies.size} Arten ausgewählt. " +
                     if (downloadAll) "Alle Aufnahmen werden geladen."
                     else "Max ${maxPerSpecies.toInt()} pro Art.",
                     style = MaterialTheme.typography.labelSmall,

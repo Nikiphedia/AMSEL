@@ -1196,7 +1196,7 @@ class CompareViewModel {
         if (existingFileId == null && audioManager.isFirstFile()) {
             val vorhanden = projectManager.vorhandenesProjektFuer(file)
             if (vorhanden != null) {
-                _localState.update { it.copy(statusText = "Oeffne vorhandenes Projekt: ${vorhanden.name}...") }
+                _localState.update { it.copy(statusText = "Öffne vorhandenes Projekt: ${vorhanden.name}...") }
                 loadProject(vorhanden)
                 return
             }
@@ -1337,7 +1337,7 @@ class CompareViewModel {
             }
 
             if (punkte.isEmpty()) {
-                _localState.update { it.copy(statusText = "GPX-Datei enthaelt keine Trackpunkte") }
+                _localState.update { it.copy(statusText = "GPX-Datei enthält keine Trackpunkte") }
                 return
             }
 
@@ -1391,7 +1391,7 @@ class CompareViewModel {
             }
 
             _localState.update {
-                it.copy(statusText = "GPX-Import: GPS fuer $gesetzt von ${loadedFiles.size} Dateien gesetzt")
+                it.copy(statusText = "GPX-Import: GPS für $gesetzt von ${loadedFiles.size} Dateien gesetzt")
             }
     }
 
@@ -1447,7 +1447,7 @@ class CompareViewModel {
             }
             if (ergebnis.annotationen.isEmpty() && ergebnis.andereDatei > 0) {
                 _localState.update {
-                    it.copy(statusText = "Raven-Import: keine der ${ergebnis.andereDatei} Zeilen gehoert zu einer geladenen Datei")
+                    it.copy(statusText = "Raven-Import: keine der ${ergebnis.andereDatei} Zeilen gehört zu einer geladenen Datei")
                 }
                 return
             }
@@ -1493,7 +1493,7 @@ class CompareViewModel {
             }
 
             val gpsHinweis = if (ergebnis.gpsMetadata != null) " (GPS gesetzt)" else ""
-            val fehlerHinweis = if (ergebnis.fehler.isNotEmpty()) ", ${ergebnis.fehler.size} Zeile(n) uebersprungen" else ""
+            val fehlerHinweis = if (ergebnis.fehler.isNotEmpty()) ", ${ergebnis.fehler.size} Zeile(n) übersprungen" else ""
             val dateiHinweis = if (ergebnis.andereDatei > 0) ", ${ergebnis.andereDatei} Zeile(n) nicht geladener Dateien ausgelassen" else ""
             val anzahlDateien = neue.map { it.audioFileId }.distinct().size
             val doppeltHinweis = if (schonDa > 0) ", $schonDa schon vorhanden" else ""
@@ -1772,7 +1772,7 @@ class CompareViewModel {
                     it.copy(
                         isProcessing = false, sidebarStatus = "",
                         statusText = "Messwerte neu berechnet: ${neu.size} von ${alle.size}" +
-                            if (rest > 0) " ($rest unveraendert: Datei nicht geladen oder nicht messbar)" else ""
+                            if (rest > 0) " ($rest unverändert: Datei nicht geladen oder nicht messbar)" else ""
                     )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {

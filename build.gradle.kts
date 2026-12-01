@@ -52,6 +52,20 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// Versionsnummer als Ressource (AppVersion liest sie): nur hier und bei packageVersion pflegen
+val versionsRessource = tasks.register("versionsRessource") {
+    val ziel = layout.buildDirectory.dir("generated/version")
+    val v = project.version.toString()
+    inputs.property("version", v)
+    outputs.dir(ziel)
+    doLast {
+        val datei = ziel.get().file("amsel-version.txt").asFile
+        datei.parentFile.mkdirs()
+        datei.writeText(v)
+    }
+}
+sourceSets["main"].resources.srcDir(versionsRessource)
+
 // Messlauf fuer Import, Scan und Suche: gradlew benchmark --args="<langdatei> [<kurz-ordner>]"
 tasks.register<JavaExec>("benchmark") {
     group = "verification"
@@ -70,7 +84,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "AMSEL"
-            packageVersion = "0.0.11"
+            packageVersion = project.version.toString()
             description = "Sonogramm-Vergleichstool für Vögel und Fledermäuse"
             vendor = "ETA Systems"
             // Vorschlag von "gradlew suggestRuntimeModules": JLargeArrays und Coroutines nutzen
