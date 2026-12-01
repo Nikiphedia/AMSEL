@@ -1,7 +1,10 @@
 package ch.etasystems.amsel.ui.sonogram
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -10,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.etasystems.amsel.ui.compare.PlaybackMode
 
@@ -121,13 +126,20 @@ fun SonogramToolbar(
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+          // Menues, Knoepfe, Reiter und Abspielposition haben Vorrang; die Modus-Anzeige rechts bekommt
+          // den Rest. Ist das Fenster zu schmal, laesst sich dieser Teil seitlich schieben (Umschalt +
+          // Mausrad), statt dass die hinteren Elemente zusammengedrueckt und Buchstabe fuer Buchstabe umbrochen werden
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
             // === Datei ===
             Menue("Datei") { zu ->
-                Eintrag("Oeffnen / Importieren...", zu = zu, onClick = onImport)
-                Eintrag("Projekt oeffnen...", zu = zu, onClick = onOpenProject)
+                Eintrag("Öffnen / Importieren...", zu = zu, onClick = onImport)
+                Eintrag("Projekt öffnen...", zu = zu, onClick = onOpenProject)
                 Eintrag("Neues Projekt...", zu = zu, onClick = onNewProject)
                 Eintrag(
                     if (hasProject) "Projekt speichern" + (if (projectDirty) " *" else "") else "Als Projekt speichern...",
@@ -147,15 +159,15 @@ fun SonogramToolbar(
 
             // === Bearbeiten ===
             Menue("Bearbeiten") { zu ->
-                Eintrag("Bereich auswaehlen", enabled = hasAudio, haken = selectionMode, zu = zu, onClick = onToggleSelection)
+                Eintrag("Bereich auswählen", enabled = hasAudio, haken = selectionMode, zu = zu, onClick = onToggleSelection)
                 Eintrag("Auswahl markieren", enabled = hasSelection, zu = zu, onClick = onCreateAnnotation)
-                Eintrag("Markierung bearbeiten (Raender ziehen)", enabled = hasActiveAnnotation, haken = editMode, zu = zu, onClick = onToggleEditMode)
+                Eintrag("Markierung bearbeiten (Ränder ziehen)", enabled = hasActiveAnnotation, haken = editMode, zu = zu, onClick = onToggleEditMode)
                 HorizontalDivider()
                 // Nur Hinweise auf die Tastenkuerzel, ohne eigene Aktion
-                Hinweis("Rueckgaengig", "Strg+Z")
-                Hinweis("Alle Markierungen waehlen", "Strg+A")
+                Hinweis("Rückgängig", "Strg+Z")
+                Hinweis("Alle Markierungen wählen", "Strg+A")
                 Hinweis("Markierung umbenennen", "F2")
-                Hinweis("Markierung loeschen", "Entf")
+                Hinweis("Markierung löschen", "Entf")
             }
 
             // === Ansicht ===
@@ -164,8 +176,8 @@ fun SonogramToolbar(
                 Eintrag("Herauszoomen", kurz = "-", enabled = hasAudio, zu = zu, onClick = onZoomOut)
                 Eintrag("Ganze Aufnahme", kurz = "Strg+0", enabled = hasAudio, zu = zu, onClick = onZoomReset)
                 HorizontalDivider()
-                Eintrag("Frequenz vergroessern", enabled = hasAudio && freqZoom < 8f, zu = zu, onClick = onFreqZoomIn)
-                Eintrag("Frequenz zuruecksetzen", enabled = freqZoom > 1f, zu = zu, onClick = onFreqZoomOut)
+                Eintrag("Frequenz vergrössern", enabled = hasAudio && freqZoom < 8f, zu = zu, onClick = onFreqZoomIn)
+                Eintrag("Frequenz zurücksetzen", enabled = freqZoom > 1f, zu = zu, onClick = onFreqZoomOut)
                 HorizontalDivider()
                 Eintrag("Vollansicht (Sonogramm maximiert)", enabled = hasAudio, haken = isFullView, zu = zu, onClick = onToggleFullView)
                 Eintrag("Solo: Abschnitt in voller Breite", haken = isSoloMode, zu = zu, onClick = onToggleSoloMode)
@@ -185,7 +197,7 @@ fun SonogramToolbar(
             Menue("Analyse") { zu ->
                 Eintrag("Scan (BirdNET)...", kurz = "F5", enabled = hasAudio, zu = zu, onClick = onDetectEvents)
                 Eintrag("Stapelverarbeitung...", haken = stapelOffen, zu = zu, onClick = onStapel)
-                Eintrag("Artenuebersicht (viele Projekte)...", haken = artenOffen, zu = zu, onClick = onArten)
+                Eintrag("Artenübersicht (viele Projekte)...", haken = artenOffen, zu = zu, onClick = onArten)
                 HorizontalDivider()
                 Eintrag("Referenz-Sonogramme laden", enabled = hasAudio && hasActiveAnnotation, zu = zu, onClick = onSearch)
                 Eintrag("Referenz-Zeitachse koppeln", enabled = hasSelectedReference, haken = isSyncMode, zu = zu, onClick = onSync)
@@ -252,15 +264,14 @@ fun SonogramToolbar(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6B6B)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                     modifier = Modifier.height(28.dp)
-                ) { Text("Markieren", style = MaterialTheme.typography.labelMedium) }
+                ) { Text("Markieren", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
             PlaybackPositionLabel(playbackPositionText)
+          }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Aktive Modi als Text, damit man sie ohne Menue sieht
+            // Aktive Modi als Text, damit man sie ohne Menue sieht; rechtsbuendig im Rest, zu lang -> gekuerzt
             val modi = buildList {
                 if (selectionMode) add("Auswahl")
                 if (editMode) add("Bearbeiten")
@@ -276,7 +287,10 @@ fun SonogramToolbar(
                     modi.joinToString("  |  "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(end = 8.dp)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)
                 )
             }
         }
@@ -295,7 +309,7 @@ private fun Menue(titel: String, inhalt: @Composable ColumnScope.(zu: () -> Unit
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
         ) {
             // Pfeil nach unten: klappt ein Menue auf (Funktions-Knoepfe sind gefuellt und haben keinen)
-            Text("$titel ▾", style = MaterialTheme.typography.labelLarge)
+            Text("$titel ▾", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
         DropdownMenu(expanded = offen, onDismissRequest = { offen = false }) {
             inhalt { offen = false }
@@ -313,10 +327,14 @@ private fun LeistenKnopf(text: String, enabled: Boolean, farbe: Color? = null, o
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
         modifier = Modifier.height(28.dp),
         colors = ButtonDefaults.filledTonalButtonColors(contentColor = farbe ?: MaterialTheme.colorScheme.onSecondaryContainer)
-    ) { Text(text, style = MaterialTheme.typography.labelMedium) }
+    ) { Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
 }
 
-/** Menueeintrag mit optionalem Tastenkuerzel rechts und Haken fuer eingeschaltete Modi. */
+/**
+ * Menueeintrag mit optionalem Tastenkuerzel rechts und Haken fuer eingeschaltete Modi.
+ * Eigene Zeile statt DropdownMenuItem: dieses ist auf 280 dp begrenzt, laengere Texte brachen
+ * um und wurden von der festen Zeilenhoehe abgeschnitten. So bestimmt der laengste Eintrag die Breite.
+ */
 @Composable
 private fun Eintrag(
     text: String,
@@ -326,36 +344,40 @@ private fun Eintrag(
     zu: () -> Unit,
     onClick: () -> Unit
 ) {
-    DropdownMenuItem(
-        text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
-        onClick = { zu(); onClick() },
-        enabled = enabled,
-        leadingIcon = {
-            // Platz immer freihalten, damit die Texte buendig stehen
-            Box(modifier = Modifier.size(18.dp)) {
-                if (haken) Icon(Icons.Default.Check, contentDescription = "eingeschaltet", modifier = Modifier.size(18.dp))
-            }
-        },
-        trailingIcon = if (kurz.isNotEmpty()) {
-            { Text(kurz, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        } else null,
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = Modifier.height(32.dp)
-    )
+    MenueZeile(text, kurz, enabled, haken, onClick = { zu(); onClick() })
 }
 
 /** Nicht anklickbarer Hinweis auf ein Tastenkuerzel. */
 @Composable
 private fun Hinweis(text: String, kurz: String) {
-    DropdownMenuItem(
-        text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
-        onClick = {},
-        enabled = false,
-        leadingIcon = { Box(modifier = Modifier.size(18.dp)) },
-        trailingIcon = { Text(kurz, style = MaterialTheme.typography.labelSmall) },
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = Modifier.height(32.dp)
-    )
+    MenueZeile(text, kurz, enabled = false, haken = false, onClick = null)
+}
+
+@Composable
+private fun MenueZeile(text: String, kurz: String, enabled: Boolean, haken: Boolean, onClick: (() -> Unit)?) {
+    val farbe = MaterialTheme.colorScheme.onSurface.let { if (enabled) it else it.copy(alpha = 0.38f) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Platz fuer den Haken immer freihalten, damit die Texte buendig stehen
+        Box(modifier = Modifier.size(18.dp)) {
+            if (haken) Icon(Icons.Default.Check, contentDescription = "eingeschaltet", tint = farbe, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = farbe, maxLines = 1, softWrap = false)
+        Spacer(Modifier.weight(1f).widthIn(min = 24.dp))
+        if (kurz.isNotEmpty()) {
+            Text(
+                kurz, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.let { if (enabled) it else it.copy(alpha = 0.6f) }
+            )
+        }
+    }
 }
 
 /** Panel-Reiter: gruen wenn der Effekt wirkt, hinterlegt wenn das Panel offen ist. */
@@ -370,6 +392,8 @@ private fun Reiter(text: String, gewaehlt: Boolean, aktiv: Boolean, onClick: () 
         Text(
             text,
             style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
             color = if (aktiv) Color(0xFF4CAF50)
                     else if (gewaehlt) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -389,7 +413,9 @@ private fun PlaybackPositionLabel(text: () -> String) {
         Text(
             value,
             style = MaterialTheme.typography.titleMedium,
-            color = Color(0xFF4CAF50)
+            color = Color(0xFF4CAF50),
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
