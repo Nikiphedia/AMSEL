@@ -2,7 +2,7 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
-## [Unveroeffentlicht]
+## [0.0.12] — 2026-12-01
 
 ### Neu
 - Listeneditor (Analyse → Artenlisten bearbeiten): eigene Artenlisten anlegen, aus mitgelieferten kopieren, importieren, bearbeiten, als Artfilter verwenden; die Liste in Arbeit laesst sich gegen die Erkennungen der Aufnahme oder des Projekts pruefen (erkannt und nicht auf der Liste, ausserhalb der Saison, auf der Liste und nicht erkannt), mit Sprung zur besten Erkennung
