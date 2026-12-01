@@ -266,6 +266,104 @@ class PirolRavenImportTest {
         assertFalse(e.metaJeDatei.getValue("id").isPirolFile)
     }
 
+    /**
+     * Synthetische Tabelle im Format ab PIROL 0.1.5 (T312-T314), alle Spalten in der Reihenfolge
+     * von PIROL_Schnittstelle.md Abschnitt 4. Erfundene Zeiten und Positionen.
+     */
+    @Test
+    fun `PIROL 0_1_5 - Millisekunden, manuelle Eintraege, Episode ohne Konfidenz, Stueckzahl und Atlascode`() {
+        val kopf015 = listOf(
+            "Selection", "View", "Channel", "Begin File", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
+            "Begin Date Time", "Species", "Common Name", "Confidence", "Lat", "Lon", "Simultan", "Moeglich", "Gleich",
+            "Second Model", "Second Status", "Second Score", "Second Top Species", "Second Top Score", "Second Rank",
+            "Status", "Corrected Species", "Cluster", "Windows", "Memo", "Count", "Atlas Code", "Note", "Manual"
+        )
+        fun z(vararg w: Pair<String, String>): String {
+            val m = mapOf("View" to "Spectrogram 1", "Channel" to "1", "Low Freq (Hz)" to "150", "High Freq (Hz)" to "12000") + w
+            return kopf015.joinToString("\t") { m[it] ?: "" }
+        }
+        // Session-Start 10:00:00.250; Segment 2 ab 3600.500 s (Anfang 11:00:00.750)
+        val t = File.createTempFile("pirol015", ".txt").apply {
+            deleteOnExit()
+            writeText(listOf(
+                kopf015.joinToString("\t"),
+                // Manuell ohne Zeitbezug (0..0), zuerst: Begin Date Time ist die Erfassungszeit, nicht der
+                // Dateianfang. Als erste Zeile auf voller Sekunde wuerde sie sonst den Anfang festlegen
+                z("Selection" to "4", "Begin File" to "recording.wav", "Begin Time (s)" to "0.000", "End Time (s)" to "0.000",
+                    "Begin Date Time" to "2026-05-02T12:30:00.000000+02:00", "Species" to "Cinclus cinclus", "Common Name" to "Wasseramsel",
+                    "Status" to "CONFIRMED", "Cluster" to "m2", "Windows" to "1", "Atlas Code" to "A2", "Manual" to "1"),
+                // Erkennung mit Stueckzahl, Atlascode, Bemerkung; Zeit mit Millisekunden
+                z("Selection" to "1", "Begin File" to "recording.wav", "Begin Time (s)" to "100.500", "End Time (s)" to "106.500",
+                    "Begin Date Time" to "2026-05-02T10:01:40.750000+02:00", "Species" to "Turdus merula", "Common Name" to "Amsel",
+                    "Confidence" to "0.912", "Lat" to "46.100000", "Lon" to "7.100000", "Status" to "CONFIRMED",
+                    "Cluster" to "c1", "Windows" to "3", "Count" to "2", "Atlas Code" to "B4", "Note" to "singt am Waldrand"),
+                // Erste Episode eines Clusters: Konfidenz leer, keine manuelle Beobachtung
+                z("Selection" to "2", "Begin File" to "recording.wav", "Begin Time (s)" to "200.000", "End Time (s)" to "203.000",
+                    "Begin Date Time" to "2026-05-02T10:03:20.250000+02:00", "Species" to "Rallus aquaticus", "Common Name" to "Wasserralle",
+                    "Status" to "CONFIRMED", "Cluster" to "c2", "Windows" to "1"),
+                // "+ Art" waehrend der Aufnahme: Fenster der letzten 10 s, Konfidenz leer, Manual = 1
+                z("Selection" to "3", "Begin File" to "recording.wav", "Begin Time (s)" to "290.000", "End Time (s)" to "300.000",
+                    "Begin Date Time" to "2026-05-02T10:04:50.250000+02:00", "Species" to "Picus viridis", "Common Name" to "Gruenspecht",
+                    "Lat" to "46.100100", "Lon" to "7.100100", "Status" to "CONFIRMED", "Cluster" to "m1", "Windows" to "1",
+                    "Count" to "1", "Manual" to "1"),
+                // Korrektur mit Landesnamen (Umlaute) im zweiten Segment
+                z("Selection" to "5", "Begin File" to "recording-002.wav", "Begin Time (s)" to "50.250", "End Time (s)" to "53.250",
+                    "Begin Date Time" to "2026-05-02T11:00:51.000000+02:00", "Species" to "Grus grus", "Common Name" to "Kranich",
+                    "Confidence" to "0.723", "Status" to "CORRECTED", "Corrected Species" to "Gänsesäger", "Cluster" to "c3", "Windows" to "1"),
+                // Session-Memo ohne GPS
+                z("Selection" to "6", "Begin File" to "recording-002.wav", "Begin Time (s)" to "70.000", "End Time (s)" to "72.500",
+                    "Begin Date Time" to "2026-05-02T11:01:10.750000+02:00", "Species" to "Memo", "Common Name" to "Memo",
+                    "Memo" to "memos/session_20260502-110110.wav")
+            ).joinToString("\n"))
+        }
+        val e = RavenSelectionImporter.importiere(t, "a", mapOf("recording.wav" to "a", "recording-002.wav" to "b"))
+        assertTrue(e.istPirol)
+        assertTrue(e.fehler.isEmpty(), "${e.fehler}")
+        // Reihenfolge der Pruefung: Erkennung, Episode, "+ Art", ohne Zeitbezug, Korrektur, Memo
+        val a = e.annotationen.let { listOf(it[1], it[2], it[3], it[0], it[4], it[5]) }
+        assertEquals(6, e.annotationen.size)
+
+        // Dateianfang aus den Zeilen mit Millisekunden; die 0..0-Zeile (12:30) verschiebt ihn nicht
+        assertEquals("10:00:00", e.metaJeDatei.getValue("a").time)
+        assertEquals("11:00:00", e.metaJeDatei.getValue("b").time)
+        assertEquals("2026-05-02", e.metaJeDatei.getValue("b").date)
+
+        // 1: Modell-Erkennung mit Stueckzahl, Atlascode, Bemerkung
+        assertTrue(a[0].isBirdNetDetection && a[0].verified)
+        assertEquals("singt am Waldrand", a[0].notes)
+        assertTrue(a[0].zusatzZeile().contains("Anzahl 2  Atlascode B4"), a[0].zusatzZeile())
+
+        // 2: Episode ohne Konfidenz bleibt Modell-Erkennung (Karte, Arten-CSV, Modellvergleich)
+        assertTrue(a[1].isBirdNetDetection)
+        assertFalse(a[1].candidates.single().isManual)
+        assertEquals(0f, a[1].candidates.single().confidence)
+        assertFalse(a[1].label.contains("%"))
+        assertTrue(a[1].notes.isEmpty())
+
+        // 3: "+ Art" mit Fenster: manuell, ohne Konfidenz, Stelle in der Aufnahme bleibt
+        assertFalse(a[2].isBirdNetDetection)
+        assertTrue(a[2].candidates.single().isManual && a[2].verified)
+        nah(290f, a[2].startTimeSec); nah(300f, a[2].endTimeSec)
+        assertEquals("Manueller Eintrag in PIROL", a[2].notes)
+
+        // 4: ohne Zeitbezug
+        assertTrue(a[3].candidates.single().isManual)
+        assertEquals("Manueller Eintrag in PIROL, ohne Stelle in der Aufnahme", a[3].notes)
+        assertEquals("A2", a[3].zusatz["Atlas Code"])
+
+        // 5: Landesname mit Umlauten aufgeloest
+        assertEquals("b", a[4].audioFileId)
+        assertTrue(a[4].verified)
+        assertEquals("Mergus merganser", a[4].candidates.single { it.verified }.scientificName)
+        assertTrue(a[4].candidates.single { it.scientificName == "Grus grus" }.rejected)
+
+        // 6: Memo ohne Position
+        assertEquals("Memo", a[5].label)
+        assertTrue(a[5].candidates.isEmpty())
+        assertNull(a[5].zusatz["Lat"])
+        assertEquals("Sprach-Memo: memos/session_20260502-110110.wav", a[5].notes)
+    }
+
     @Test
     fun `Artensuche ueber Aliase in beide Richtungen`() {
         assertTrue(SpeciesAliases.anzahl > 0)

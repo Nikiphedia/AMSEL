@@ -322,7 +322,10 @@ object RavenSelectionImporter {
                     rejected = status == ZeilenStatus.ABGELEHNT || status == ZeilenStatus.KORRIGIERT,
                     uncertain = status == ZeilenStatus.UNSICHER,
                     verifiedBy = if (status == ZeilenStatus.BESTAETIGT) quelle else "",
-                    isManual = konfidenz == null,
+                    // PIROL: eine Episode kann ohne Konfidenz sein (erste Episode eines Clusters, deren
+                    // Anker-Fenster PIROL durch das beste Fenster ersetzt hat). Sie bleibt eine
+                    // Modell-Erkennung; manuell ist nur, was PIROL als manuell kennzeichnet
+                    isManual = if (istPirol) manuell else konfidenz == null,
                     modell = if (idxModell >= 0) feld(idxModell).trim() else ""
                 )
             } else null
@@ -360,7 +363,7 @@ object RavenSelectionImporter {
                         erkannt != null -> erkannt.species
                         else -> label
                     },
-                    isBirdNetDetection = erkannt != null && konfidenz != null,
+                    isBirdNetDetection = erkannt != null && (konfidenz != null || (istPirol && !manuell)),
                     candidates   = listOfNotNull(erkannt, korrektur),
                     notes        = notizen.joinToString("; "),
                     ortung       = ortung,

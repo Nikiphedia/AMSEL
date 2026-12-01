@@ -52,6 +52,7 @@ Historisch/
 .claude/worktrees/
 # Abstimmung mit PIROL und Nachfolge-Prompt (intern)
 Antwort_PIROL_*.md
+Info_PIROL_*.md
 PIROL_Schnittstelle.md
 PROMPT_NACHFOLGER.md
 # Echte PIROL-Sessions enthalten Koordinaten: nie ins Repo

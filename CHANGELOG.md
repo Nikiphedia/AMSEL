@@ -2,6 +2,11 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveroeffentlicht]
+
+### Fehlerbehebungen
+- PIROL-Tabellen: eine Erkennung ohne Konfidenz (erste Episode eines Clusters) lief als manuelle Markierung und fehlte auf der Karte, in der Arten-CSV und im Modellvergleich
+
 ## [0.0.11] — 2026-11-30
 
 ### Neue Funktionen
