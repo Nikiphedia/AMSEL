@@ -2,6 +2,24 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveroeffentlicht]
+
+### Neu
+- Artenuebersicht: Filter nach Konfidenz der Erkennung und Erkennungen je Art (von/bis), Sortierung nach Name, Haeufigkeit oder Konfidenz; Bestaetigen, Verwerfen, CSV und Karte gelten fuer das Gefilterte
+- Karte: derselbe Filter wie die Erkennungsliste (Vorlagen, Konfidenz, Erkennungen je Art, Status), in beiden Fenstern einstellbar
+- Eigene Modelle im Profil-Format von PIROL (`pirol-model/1`, z. B. Nighthawk): Modell, Profil und Labels in den Modellordner kopieren; Pruefsummen, benannter Ausgang, Sigmoid/Softmax, ignorierte Klassen, Mindestschwelle und Mindest-Abtastrate wie in PIROL
+- PIROL-Import: hat der Nutzer im Feld eine Alternative gewaehlt, steht die urspruengliche Art des Modells in der Notiz und in der Spalte "Model Species" (aus `verifications.jsonl`)
+
+- Listeneditor bearbeitet die Artenlisten von PIROL: PIROL-Ordner (Ordner `lists/` oder Listen-Repo mit Unterordnern) waehlen, Listen dort bearbeiten und speichern, auch als Artfilter; Export an einen beliebigen Ort
+- Listeneditor: alle Felder von Format v4, die PIROL nutzt (Name englisch, Tiergruppe, Autor, Quelle; je Art Name, Bemerkung, Tiergruppe) und "Liste pruefen" wie im Listen-Editor von PIROL
+
+### Geaendert
+- Erkennungsliste mit vielen Eintraegen (Ortungstabellen) schneller: Bestaetigen einer Erkennung bei 20'000 Eintraegen 32 ms statt 170 ms je Bild (Ueberlappung in einem Durchlauf, Ausdruecke einmal angelegt, gleiche Beschriftungen einmal zerlegt)
+- Artenlisten-IDs wie PIROL: nie umgeschrieben (auch "Brutvoegel-Bern" oder "<datei>-<n>" aus Sammeldateien); eine Datei mit ungueltigem ID-Namen bleibt beim Speichern unter ihrem Namen
+- Loeschen entfernt nur die Datei der Liste, nie Kopien gleicher ID und nie eine Sammeldatei
+- Modellprofil: Mindestschwelle (`minConfidence`) wirkt hart, auch im Mehrkanal-Scan; fehlerhaftes Profil wird beim Aktivieren mit Grund gemeldet
+- Eigene Artenlisten: massgebend ist das Feld `id`, der Dateiname nur ohne `id` (wie PIROL); weicht er ab, gibt es einen Hinweis, und beim Speichern schreibt AMSEL `<id>.json` und legt die alte Datei als `.ersetzt` beiseite
+
 ## [0.0.12] — 2026-12-01
 
 ### Neu

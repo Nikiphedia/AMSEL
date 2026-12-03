@@ -101,8 +101,9 @@ object RavenSelectionImporter {
         "Second Model", "Second Status", "Second Score", "Second Top Species", "Second Top Score", "Second Rank",
         SPALTE_STATUS, SPALTE_KORREKTUR, SPALTE_CLUSTER, SPALTE_FENSTER, SPALTE_MEMO,
         SPALTE_ANZAHL, SPALTE_ATLAS, SPALTE_PIROL_NOTIZ, SPALTE_MANUELL, "Session-Bemerkung",
-        // Von AMSEL aus detections.jsonl uebernommen (PirolDetektionen), im AMSEL-Export mitgeschrieben
-        ch.etasystems.amsel.core.importer.PirolDetektionen.GENAUIGKEIT
+        // Von AMSEL aus detections.jsonl / verifications.jsonl uebernommen (PirolDetektionen), im AMSEL-Export mitgeschrieben
+        ch.etasystems.amsel.core.importer.PirolDetektionen.GENAUIGKEIT,
+        ch.etasystems.amsel.core.importer.PirolDetektionen.MODELLART
     )
 
     /** Verifikationsstatus einer Zeile, aus den Schreibweisen von PIROL und des AMSEL-Exports. */

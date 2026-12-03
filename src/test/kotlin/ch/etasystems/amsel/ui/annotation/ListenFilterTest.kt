@@ -113,4 +113,25 @@ class ListenFilterTest {
             assertTrue(c.bandpassLowHz >= 100f && c.bandpassHighHz <= 16000f && c.bandpassLowHz < c.bandpassHighHz)
         }
     }
+
+    @Test
+    fun `Ueberlappung in einem Durchlauf wie der paarweise Vergleich`() {
+        val rnd = kotlin.random.Random(11)
+        repeat(2000) { fall ->
+            val n = rnd.nextInt(0, 12)
+            val liste = List(n) { i ->
+                // ganzzahlige Zeiten: viele gleiche Beginne und Beruehrungen (Ende = Beginn)
+                val start = rnd.nextInt(0, 10).toFloat()
+                Annotation(id = "a$i", label = "x", startTimeSec = start, endTimeSec = start + rnd.nextInt(0, 4),
+                    lowFreqHz = 0f, highFreqHz = 1f)
+            }
+            // Referenz: das bisherige paarweise Verfahren aus AnnotationPanel
+            val paarweise = HashSet<String>()
+            val sorted = liste.sortedBy { it.startTimeSec }
+            for (i in sorted.indices) for (j in i + 1 until sorted.size) {
+                if (sorted[j].startTimeSec < sorted[i].endTimeSec) { paarweise += sorted[i].id; paarweise += sorted[j].id } else break
+            }
+            assertEquals(paarweise, ueberlappendeIds(liste), "Fall $fall: $liste")
+        }
+    }
 }

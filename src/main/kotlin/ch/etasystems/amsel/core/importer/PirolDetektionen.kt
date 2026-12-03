@@ -20,12 +20,20 @@ import java.util.Locale
  *
  * Verifikation, Korrektur und Position kommen weiter aus der Raven-Tabelle: dort hat PIROL sie
  * angewandt, in `detections.jsonl` stehen sie nicht zuverlaessig (Antwort PIROL 2026-11-28b, Befund 1).
+ * Aus `verifications.jsonl` nur die Art, die das Modell erkannt hatte, bevor der Nutzer eine
+ * Alternative gewaehlt hat (Antwort PIROL 2026-12-02).
  * Die Zuordnung laeuft ueber die Spalte `Cluster` der Tabelle (= `id` der Detektion).
  */
 object PirolDetektionen {
 
     /** Spaltenname, unter dem die Genauigkeit der Position in [Annotation.zusatz] steht. */
     const val GENAUIGKEIT = "GPS Accuracy (m)"
+
+    /** Spaltenname fuer die Art des Modells, wenn im Feld eine Alternative gewaehlt wurde. */
+    const val MODELLART = "Model Species"
+
+    /** Aktion in `verifications.jsonl`: Nutzer hat eine Alternative gewaehlt, `newValue` = Art davor. */
+    private const val ALTERNATIVE_GEWAEHLT = "ALTERNATIVE_CONFIRMED"
 
     /** Weiterer Kandidat des Modells fuer dasselbe Fenster. */
     data class Alternative(val wissenschaftlich: String, val landesname: String, val konfidenz: Float)
@@ -39,7 +47,9 @@ object PirolDetektionen {
         val anzahl: Int? = null,
         val atlasCode: String? = null,
         val notiz: String? = null,
-        val memo: String? = null
+        val memo: String? = null,
+        /** Art des Modells, wenn der Nutzer eine Alternative gewaehlt hat; null = keine Wahl */
+        val modellArt: String? = null
     )
 
     /** Ergebnis von [ergaenze]: die Annotationen und wie viele davon etwas dazubekommen haben. */
@@ -76,6 +86,44 @@ object PirolDetektionen {
             quelle.bufferedReader(Charsets.UTF_8).useLines { zeilen ->
                 zeilen.filter { it.isNotBlank() }.forEach { zeile -> parseZeile(zeile)?.let { ergebnis[it.id] = it } }
             }
+        }
+        val verifikationen = verifikationsDatei(datei)?.takeIf { it.isFile } ?: return ergebnis
+        val modellArten = try {
+            modellArten(verifikationen.readText(Charsets.UTF_8))
+        } catch (_: Exception) { emptyMap() }
+        for ((id, art) in modellArten) ergebnis[id]?.let { ergebnis[id] = it.copy(modellArt = art) }
+        return ergebnis
+    }
+
+    /**
+     * Verifikationsdatei zu einer Detektionsdatei: `detections.jsonl` -> `verifications.jsonl`,
+     * `detections.rescan-<id>.jsonl` -> `verifications.rescan-<id>.jsonl`; null = anderer Name.
+     */
+    internal fun verifikationsDatei(datei: File): File? {
+        val name = datei.name
+        val v = when {
+            name == "detections.jsonl" -> "verifications.jsonl"
+            name.startsWith("detections.rescan-") && name.endsWith(".jsonl") ->
+                "verifications.rescan-" + name.removePrefix("detections.rescan-")
+            else -> return null
+        }
+        return File(datei.absoluteFile.parentFile, v)
+    }
+
+    /**
+     * Art des Modells je Detektion aus dem Text von `verifications.jsonl`: `newValue` des ersten
+     * Ereignisses ALTERNATIVE_CONFIRMED einer Detektion (bei mehrfacher Wahl die Modell-Art).
+     * Ein rueckgaengig gemachtes Ereignis steht nicht mehr in der Datei. Unlesbare Zeilen fallen weg.
+     */
+    internal fun modellArten(text: String): Map<String, String> {
+        val ergebnis = LinkedHashMap<String, String>()
+        for (zeile in text.lineSequence()) {
+            if (zeile.isBlank()) continue
+            val obj = try { json.parseToJsonElement(zeile).jsonObject } catch (_: Exception) { continue }
+            if (obj.text("actionType") != ALTERNATIVE_GEWAEHLT) continue
+            val id = obj.text("detectionId") ?: continue
+            val art = obj.text("newValue")?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            ergebnis.putIfAbsent(id, art.replace('_', ' '))
         }
         return ergebnis
     }
@@ -142,11 +190,18 @@ object PirolDetektionen {
             if ("Atlas Code" !in spalten) d.atlasCode?.let { zusatz["Atlas Code"] = it }
             if ("Note" !in spalten) d.notiz?.let { zusatz["Note"] = it }
             if ("Memo" !in spalten) d.memo?.let { zusatz["Memo"] = it }
+            // Gewaehlte Alternative: welche Art das Modell gemeldet hatte (nur wenn sie sich unterscheidet)
+            val gewaehlt = a.candidates.firstOrNull { it.verified }?.scientificName
+                ?: a.candidates.firstOrNull()?.scientificName.orEmpty()
+            val modellArt = d.modellArt?.takeIf { schluessel(it) != schluessel(gewaehlt) }
+            if (modellArt != null && MODELLART !in spalten) zusatz[MODELLART] = modellArt
 
             val notizen = a.notes.split("; ").filter { it.isNotBlank() }.toMutableList()
             if ("Note" !in spalten && d.notiz != null && d.notiz !in notizen) notizen += d.notiz
             val memoNotiz = d.memo?.let { "Sprach-Memo: $it" }
             if ("Memo" !in spalten && memoNotiz != null && memoNotiz !in notizen) notizen += memoNotiz
+            val modellNotiz = modellArt?.let { "Alternative gewählt, Modell: $it" }
+            if (modellNotiz != null && modellNotiz !in notizen) notizen += modellNotiz
 
             // Gefuehrte Arten samt ihren anderen Namen (Alias-Datei, z.B. Bubulcus ibis = Ardea ibis)
             val bekannt = HashSet<String>()

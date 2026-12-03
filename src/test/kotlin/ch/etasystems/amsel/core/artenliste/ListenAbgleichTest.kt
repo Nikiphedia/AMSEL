@@ -229,7 +229,7 @@ class ListenAbgleichTest {
         assertEquals("Artenliste leer", EigeneArtenlisten.lesen("""{"species": []}""", "x.json").fehler)
         // Sammeldatei v3 ohne IDs: Dateiname mit Nummer
         val zwei = EigeneArtenlisten.lesen("""{"sets":[{"species":["Parus_major"]},{"name_de":"B","species":["Sitta_europaea"]}]}""", "paar.json")
-        assertEquals(listOf("paar_1", "paar_2"), zwei.listen.map { it.id })
+        assertEquals(listOf("paar-1", "paar-2"), zwei.listen.map { it.id })   // wie PIROL: <datei>-<n>, nicht umgeschrieben
         assertEquals("B", zwei.listen[1].name)
     }
 

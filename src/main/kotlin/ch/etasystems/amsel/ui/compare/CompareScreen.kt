@@ -166,13 +166,16 @@ fun CompareScreen(
     var karteOffen by remember { mutableStateOf(false) }
     if (karteOffen) {
         val kartenQuelle by viewModel.kartenQuelle.collectAsState()
+        val kartenFilter by viewModel.listenFilter.collectAsState()
         ch.etasystems.amsel.ui.karte.KartenFenster(
             quelle = kartenQuelle,
             onZeigeAnnotation = viewModel::zeigeAnnotation,
             onAbspielen = viewModel::togglePlayPause,
             nachModell = modellVergleich,
             ladeDateiOrte = viewModel::kartenDateiOrte,
-            onSchliessen = { karteOffen = false }
+            onSchliessen = { karteOffen = false },
+            listenFilter = kartenFilter,
+            onListenFilter = viewModel::setzeListenFilter
         )
     }
     // Windows-Dateidialog laeuft im Hintergrund; solange er offen ist, oeffnet ein weiterer Klick keinen zweiten

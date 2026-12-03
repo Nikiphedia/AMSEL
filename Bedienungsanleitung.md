@@ -63,6 +63,10 @@ Nativ in AMSEL integriert — kein Python noetig. Erkennt 11'560 Arten.
 
 Ueber Einstellungen → Tab "Analyse" → "Modelle verwalten..." laesst sich ein weiteres ONNX-Modell hinzufuegen und als Klassifikator waehlen. Ein Modell, dessen Dateiname "perch" enthaelt, wird als Perch v2 behandelt. In der Kandidatenliste steht bei jedem Kandidaten, von welchem Modell er stammt.
 
+**Eigene Modelle aus PIROL (z. B. Nighthawk)**
+
+AMSEL liest dasselbe Modellprofil wie PIROL (`pirol-model/1`): drei Dateien zusammen in den Modellordner kopieren, `<id>.onnx`, `<id>.pirol.json` und die Label-Datei(en), die das Profil nennt. Danach erscheint das Modell unter "Modelle verwalten..." mit dem Namen aus dem Profil. Beim Aktivieren prueft AMSEL die Pruefsummen, den Eingang und den Ausgang. Fenster und Abtastrate kommen aus dem Profil (Nighthawk: 1 s bei 22'050 Hz), die Einstellung "neues Fenster alle ... s" gilt nur fuer laengere Fenster. Erzeugt werden die Dateien mit `tools/convert_model.py` von PIROL. Nighthawk steht unter CC BY-NC 4.0 (nur nicht-kommerziell) und ist auf amerikanische Nachtzugrufe trainiert.
+
 **Option 2: BirdNET V2.4 (Python, optional)**
 
 Benoetigt Python 3.12: `pip install birdnet`
@@ -282,6 +286,8 @@ Menue "Analyse" → "Stapelverarbeitung...": PIROL-Sessions, Aufnahmen und Sitta
 ### Artenuebersicht (viele Projekte)
 Menue "Analyse" → "Artenübersicht (viele Projekte)...": alle Arten aus mehreren Projekten, je Art bestaetigen oder verwerfen, nach Tag, Geraet und Ort. CSV-Export und Karte.
 
+Filter unter der Statuszeile: **Konfidenz von/bis** blendet einzelne Erkennungen aus (Tage ohne verbleibende Erkennung fallen weg), **Erkennungen je Art von/bis** zaehlt alle eingelesenen Erkennungen der Art ueber den ganzen Ordner (ganz rechts = beliebig). Sortieren nach Name, Haeufigkeit oder bester Konfidenz. Bestaetigen und Verwerfen, CSV und Karte gelten fuer das, was der Filter zeigt: z. B. Konfidenz ab 80 % einstellen und je Art "Bestätigen" bestaetigt nur diese Erkennungen.
+
 ### Artenlisten bearbeiten (Listeneditor)
 Menue "Analyse" → "Artenlisten bearbeiten..." (eigenes Fenster).
 
@@ -291,6 +297,12 @@ Menue "Analyse" → "Artenlisten bearbeiten..." (eigenes Fenster).
 - **"Als Artfilter verwenden"** setzt die gespeicherte Liste als Artenset fuer Scan und Referenz-Downloads (gleich wie Einstellungen → Datenbank). "Filter aus" = alle Arten. **"Saison beim Scan beachten"** (Vorgabe an): eine Art der Liste wird ausserhalb ihrer Zeitraeume ausgefiltert. Massgebend ist das Datum der Erkennung: Datum und Zeit der Aufnahme (Metadaten, z. B. aus dem Dateinamen, PIROL oder von Hand) plus Zeit in der Aufnahme. Ohne Aufnahmedatum gilt die Art als in der Saison.
 - **Rechts "Gegen Aufnahme pruefen"**: stellt die Liste in Arbeit (auch ungespeichert) gegen die Erkennungen der aktiven Aufnahme oder des ganzen Projekts. Gruppen: erkannt, aber nicht auf der Liste (mit + direkt aufnehmen); auf der Liste, aber nur ausserhalb der Saison erkannt (Saison mit dem Kalender-Symbol anpassen); erkannt und auf der Liste; auf der Liste, aber nicht erkannt (mit x entfernen). Je Art Anzahl, bestaetigt/offen/verworfen und beste Konfidenz; Klick zeigt die beste Erkennung im Hauptfenster (bestaetigte zuerst), Leertaste im Hauptfenster spielt ab. "Verworfene zaehlen nicht": eine Art mit nur verworfenen Erkennungen gilt als nicht erkannt. Alte und neue wissenschaftliche Namen derselben Art werden zusammengefasst. Nach neuen Bestaetigungen "Neu pruefen".
 
+**Listen von PIROL direkt bearbeiten:** Links unter "PIROL-Ordner" → "Wählen..." den Ordner `lists/` von PIROL (z. B. synchronisiert oder vom Tablet kopiert) oder ein Listen-Repo wählen; Unterordner werden mitgelesen. Diese Listen werden dort bearbeitet und gespeichert (`<id>.json` am selben Ort, kanonisch wie der Listen-Editor von PIROL) und stehen auch als Artfilter zur Wahl. "Neu lesen" holt Änderungen von aussen. "Exportieren..." schreibt die Liste in einen beliebigen Ordner.
+
+- **Weitere Angaben** (unter der Beschreibung aufklappen): Name englisch, Tiergruppe (Vögel, Heuschrecken, Fledermäuse ...), Autor, Quelle.
+- **Je Art** (Stift-Symbol): Saison, Name in der Liste (Rückfall, z. B. für Nicht-Vögel), Bemerkung, abweichende Tiergruppe.
+- **"Liste prüfen"** wie im Listen-Editor von PIROL: Schreibweise `Gattung_art`, Arten, die AMSEL nicht kennt (kein Modell erkennt sie), unbekannte Tiergruppen. Nur Hinweise, gespeichert wird trotzdem.
+
 **Dateien und Austausch mit PIROL:** Jede eigene Liste ist eine Datei `Dokumente\AMSEL\species\listen\<id>.json` im gemeinsamen Artenlisten-Format v4 (wie PIROL). Zum Uebertragen die Datei in den Ordner `lists` von PIROL kopieren bzw. eine PIROL-Liste hier importieren. Felder, die AMSEL nicht kennt (Autor, Taxonomie, Artnamen, Notizen), bleiben beim Speichern erhalten. Die Listen bleiben bei einem Update von AMSEL erhalten.
 
 ### Modellvergleich
@@ -298,6 +310,8 @@ Menue "Ansicht" → "Modellvergleich": stellt die Ergebnisse verschiedener Model
 
 ### Karte
 Menue "Ansicht" → "Karte" (eigenes Fenster): OpenStreetMap, swisstopo Landeskarte oder Luftbild, Weg aus `track.gpx`, Erkennungen nach Status. Klick auf eine Erkennung springt ins Sonogramm, Leertaste spielt ab. Kacheln werden unter `Dokumente\AMSEL\kartencache` zwischengespeichert.
+
+Die Karte zeigt die Erkennungen mit demselben Filter wie die Erkennungsliste (Vorlagen, Konfidenz, Erkennungen je Art, Status). Er laesst sich in der Karte oder in der Liste aendern und gilt fuer beide. Die Haeufigkeit zaehlt in der Karte ueber alle geladenen Dateien, in der Liste nur in der aktiven Aufnahme.
 
 ### Einzelsegment-Analyse
 1. Rechtsklick auf die Annotation im Sonogramm

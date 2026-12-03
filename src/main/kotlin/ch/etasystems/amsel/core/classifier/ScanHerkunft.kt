@@ -24,7 +24,7 @@ object ScanHerkunft {
     /** Modellart zum Dateinamen aus der Modellauswahl. */
     fun artFuerDatei(dateiname: String): String =
         if (dateiname == "_python_bridge") ModellAdapterTabelle.ART_BIRDNET_PYTHON
-        else ModellAdapterTabelle.fuerDatei(dateiname).art
+        else ModellAdapterTabelle.fuerDatei(dateiname, OnnxBirdNetV3.modellOrdner()).art
 
     private fun gehoertZu(a: Annotation, dateiId: String, aktiveDateiId: String) =
         a.audioFileId.ifEmpty { aktiveDateiId } == dateiId

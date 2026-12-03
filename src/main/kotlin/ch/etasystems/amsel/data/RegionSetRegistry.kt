@@ -17,7 +17,7 @@ data class RegionSet(
     val nameEn: String,
     val descriptionDe: String,
     val species: Set<String>,  // leer = alle Arten
-    /** true = eigene Liste aus species/listen/ (bearbeitbar), false = mitgeliefert */
+    /** true = eigene Liste aus species/listen/ oder dem PIROL-Ordner (bearbeitbar), false = mitgeliefert */
     val eigen: Boolean = false,
     /** Saison je Art (Schluessel wie in [species]); fehlt eine Art = ganzjaehrig */
     val saison: Map<String, List<Zeitraum>> = emptyMap()
@@ -34,6 +34,12 @@ object RegionSetRegistry {
     private var eigene: List<EigeneListe> = emptyList()
     /** Hinweise beim Lesen der eigenen Listen (unlesbare Dateien, ungueltige Saison) */
     var eigeneHinweise: List<String> = emptyList()
+        private set
+    /** Ordner mit Artenlisten von PIROL (Einstellung pirolListenOrdner); null = keiner */
+    private var pirolOrdner: File? = null
+    private var pirol: List<EigeneListe> = emptyList()
+    /** Hinweise beim Lesen des PIROL-Ordners */
+    var pirolHinweise: List<String> = emptyList()
         private set
 
     /**
@@ -96,6 +102,54 @@ object RegionSetRegistry {
 
     fun loadSets(): List<RegionSet> = sets
 
+    /** PIROL-Ordner setzen (auch Listen-Repo mit Unterordnern) und einlesen; null = keiner. */
+    @Synchronized
+    fun pirolOrdnerSetzen(ordner: File?) {
+        pirolOrdner = ordner?.takeIf { it.isDirectory }
+        pirolNeuLaden()
+    }
+
+    fun pirolOrdner(): File? = pirolOrdner
+
+    @Synchronized
+    fun pirolNeuLaden() {
+        val o = pirolOrdner
+        if (o == null) { pirol = emptyList(); pirolHinweise = emptyList() } else {
+            val r = EigeneArtenlisten.laden(o, unterordner = true)
+            pirol = r.listen
+            pirolHinweise = r.hinweise
+        }
+        zusammensetzen()
+    }
+
+    /** Listen im PIROL-Ordner (bearbeitbar, mit ihrer Datei). */
+    fun pirolListen(): List<EigeneListe> = pirol
+
+    /** true, wenn die Liste aus dem PIROL-Ordner stammt (gespeichert wird dann dort). */
+    fun imPirolOrdner(l: EigeneListe): Boolean {
+        val o = pirolOrdner?.absoluteFile ?: return false
+        var d = l.datei?.absoluteFile?.parentFile
+        while (d != null) { if (d == o) return true; d = d.parentFile }
+        return false
+    }
+
+    /** Speichert eine Liste aus dem PIROL-Ordner an ihrem Ort (`<id>.json` im Ordner ihrer Datei). */
+    @Synchronized
+    fun pirolSpeichern(liste: EigeneListe) {
+        val ordner = liste.datei?.absoluteFile?.parentFile ?: pirolOrdner ?: throw IllegalStateException("Kein PIROL-Ordner gewählt")
+        EigeneArtenlisten.speichern(ordner, liste)
+        pirolNeuLaden()
+    }
+
+    /** Loescht eine Liste im PIROL-Ordner. */
+    @Synchronized
+    fun pirolLoeschen(liste: EigeneListe): Boolean {
+        val ordner = liste.datei?.absoluteFile?.parentFile ?: return false
+        val ok = EigeneArtenlisten.loeschen(liste, ordner)
+        pirolNeuLaden()
+        return ok
+    }
+
     /** Eigene Listen (bearbeitbar), nach Dateiname. */
     fun eigeneListen(): List<EigeneListe> = eigene
 
@@ -114,7 +168,8 @@ object RegionSetRegistry {
     @Synchronized
     fun eigeneLoeschen(id: String): Boolean {
         val ordner = eigenerOrdner ?: return false
-        val ok = EigeneArtenlisten.loeschen(ordner, id)
+        val liste = eigene.firstOrNull { it.id == id } ?: return false
+        val ok = EigeneArtenlisten.loeschen(liste, ordner)
         eigeneNeuLaden()
         return ok
     }
@@ -137,10 +192,11 @@ object RegionSetRegistry {
         return ListenLesen(neu, r.hinweise, r.fehler)
     }
 
-    /** Mitgelieferte Sets, danach die eigenen Listen. */
+    /** Mitgelieferte Sets, danach die eigenen Listen, dann die des PIROL-Ordners (gleiche ID: die eigene gilt). */
     private fun zusammensetzen() {
-        sets = mitgeliefert + eigene.map {
-            RegionSet(id = it.setId, nameDe = it.name, nameEn = it.name, descriptionDe = it.beschreibung,
+        val eigeneIds = eigene.map { it.id }.toSet()
+        sets = mitgeliefert + (eigene + pirol.filter { it.id !in eigeneIds }).map {
+            RegionSet(id = it.setId, nameDe = it.name, nameEn = it.nameEn.ifBlank { it.name }, descriptionDe = it.beschreibung,
                 species = it.arten.toSet(), eigen = true, saison = it.saison)
         }
     }

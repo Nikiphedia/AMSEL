@@ -86,21 +86,7 @@ fun AnnotationPanel(
     }
 
     // Ueberlappende Annotations ermitteln
-    val overlappingIds = remember(displayAnnotations) {
-        val ids = mutableSetOf<String>()
-        val sorted = displayAnnotations.sortedBy { it.startTimeSec }
-        for (i in sorted.indices) {
-            for (j in i + 1 until sorted.size) {
-                if (sorted[j].startTimeSec < sorted[i].endTimeSec) {
-                    ids.add(sorted[i].id)
-                    ids.add(sorted[j].id)
-                } else {
-                    break
-                }
-            }
-        }
-        ids
-    }
+    val overlappingIds = remember(displayAnnotations) { ueberlappendeIds(displayAnnotations) }
 
     // Sprach-Locale fuer Label-Uebersetzung
     val locale = when (speciesLanguage) {
@@ -111,10 +97,16 @@ fun AnnotationPanel(
 
     // Gruppen aufbauen: BirdNET-Detektionen nach Art, manuelle unter "Manuelle Markierungen"
     val groups = remember(displayAnnotations, filter.sortierung) {
+        // Gleiche Beschriftungen nur einmal zerlegen (Ortungstabellen: zehntausende Eintraege, wenige Labels)
+        val schluessel = HashMap<String, String>()
+        val konfidenz = HashMap<String, Float>()
         val liste = displayAnnotations
-            .groupBy { ListenFilter.artSchluessel(it) }
+            .groupBy { a ->
+                if (a.isBirdNetDetection) schluessel.getOrPut(a.label) { ListenFilter.artSchluessel(a) }
+                else ListenFilter.artSchluessel(a)
+            }
             .map { (speciesKey, events) ->
-                val maxConf = events.maxOfOrNull { extractConfidence(it.label) } ?: 0f
+                val maxConf = events.maxOfOrNull { konfidenz.getOrPut(it.label) { extractConfidence(it.label) } } ?: 0f
                 val color = events.first().colorIndex
                 SpeciesGroup(speciesKey, events.sortedBy { it.startTimeSec }, maxConf, color)
             }
@@ -692,10 +684,35 @@ private data class SpeciesGroup(
     val colorIndex: Int
 )
 
+/**
+ * IDs aller Annotationen, die zeitlich mit einer anderen ueberlappen (Beginn der einen vor dem Ende
+ * der anderen). Ein Durchlauf nach Beginn sortiert: ueberlappt mit einer frueheren, wenn der Beginn vor
+ * dem groessten bisherigen Ende liegt; mit einer spaeteren, wenn der naechste Beginn vor dem eigenen
+ * Ende liegt. Gleiches Ergebnis wie der paarweise Vergleich, aber ohne innere Schleife (gemessen:
+ * 20'000 stark ueberlappende Ortungen 79 ms paarweise).
+ */
+internal fun ueberlappendeIds(annotationen: List<Annotation>): Set<String> {
+    val sortiert = annotationen.sortedBy { it.startTimeSec }
+    val ids = HashSet<String>()
+    var maxEnde = Float.NEGATIVE_INFINITY
+    for (i in sortiert.indices) {
+        val a = sortiert[i]
+        val mitFrueherer = a.startTimeSec < maxEnde
+        val mitSpaeterer = i + 1 < sortiert.size && sortiert[i + 1].startTimeSec < a.endTimeSec
+        if (mitFrueherer || mitSpaeterer) ids += a.id
+        if (a.endTimeSec > maxEnde) maxEnde = a.endTimeSec
+    }
+    return ids
+}
+
+// Einmal angelegt: je Aufruf neu gebaut kostete das bei 20'000 Eintraegen ueber 50 ms je Listenaenderung
+internal val PROZENT_AM_ENDE = Regex("\\s*\\(\\d+%\\)\\s*$")
+private val PROZENT = Regex("\\((\\d+)%\\)")
+
 /** Extrahiert den Art-Key aus einem Annotation-Label (ohne Konfidenz-Prozent).
  *  Manuelle Markierungen (Markierung_1 etc.) werden unter "Manuelle Markierungen" gruppiert. */
 internal fun extractSpeciesKey(label: String): String {
-    val cleaned = label.replace(Regex("\\s*\\(\\d+%\\)\\s*$"), "").trim()
+    val cleaned = label.replace(PROZENT_AM_ENDE, "").trim()
     // Manuelle Markierungen zusammenfassen
     if (cleaned.startsWith("Markierung") || cleaned.startsWith("Zoom-Bereich")) {
         return "Manuelle Markierungen"
@@ -705,7 +722,7 @@ internal fun extractSpeciesKey(label: String): String {
 
 /** Extrahiert die Konfidenz (0..1) aus einem Label wie "Art (96%)" */
 internal fun extractConfidence(label: String): Float {
-    val match = Regex("\\((\\d+)%\\)").find(label) ?: return 0f
+    val match = PROZENT.find(label) ?: return 0f
     return match.groupValues[1].toFloatOrNull()?.div(100f) ?: 0f
 }
 

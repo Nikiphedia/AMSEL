@@ -856,8 +856,9 @@ class ClassificationManager(
                         k.classify(samples = it, sampleRate = sr, overlap = ueberlappung(k, settings),
                             minConfidence = settings.birdnetMinConf, topN = 0)
                     }
+                    // Profil mit eigener Mindestschwelle: wirksam ist die hoehere
                     ch.etasystems.amsel.core.classifier.KanalZusammenfuehrung.fuehreZusammen(
-                        jeKanal, settings.mehrkanalMindestens, settings.birdnetMinConf
+                        jeKanal, settings.mehrkanalMindestens, maxOf(settings.birdnetMinConf, k.adapter.profil?.minKonfidenz ?: 0f)
                     )
                 } else if (k.isAvailable()) {
                     k.classify(

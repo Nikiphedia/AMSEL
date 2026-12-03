@@ -8,7 +8,9 @@ enum class LabelFormat {
     /** Semikolon-CSV mit Kopfzeile, Spalten sci_name und com_name (BirdNET V3). */
     BIRDNET_CSV,
     /** Erste Zeile Namensraum, danach je Zeile ein Name (Perch). Namen ohne Leerzeichen sind Geraeuschklassen. */
-    NAMENSLISTE
+    NAMENSLISTE,
+    /** CSV nach den Angaben eines Modellprofils (pirol-model/1), siehe [ModellProfil.labelsLesen]. */
+    PROFIL_CSV
 }
 
 /**
@@ -32,7 +34,9 @@ data class ModellAdapter(
     val labelFormat: LabelFormat,
     val spitze: Float?,
     val wert: (Float) -> Float,
-    val resamplerUmNyquist: Boolean = false
+    val resamplerUmNyquist: Boolean = false,
+    /** Eigenes Modell mit Profil (pirol-model/1); null = fest eingebaute Modellart */
+    val profil: ModellProfil? = null
 )
 
 /** Labels eines Modells in der Reihenfolge des Modellausgangs. */
@@ -78,12 +82,17 @@ object ModellAdapterTabelle {
         BIRDNET_V3.art -> BIRDNET_V3.name
         PERCH_V2.art -> "${PERCH_V2.name} ${PERCH_V2.version}"
         ART_BIRDNET_PYTHON -> "BirdNET 2.4"
-        else -> art
+        else -> ModellProfil.name(art) ?: art
     }
 
-    /** Modellart anhand des Dateinamens. Unbekannte Dateien gelten als BirdNET V3 (bisheriges Verhalten). */
-    fun fuerDatei(dateiname: String): ModellAdapter =
-        if (dateiname.contains("perch", ignoreCase = true)) PERCH_V2 else BIRDNET_V3
+    /**
+     * Modellart anhand des Dateinamens. Liegt in [ordner] ein Modellprofil (`<Name>.pirol.json`)
+     * daneben, gilt es. Unbekannte Dateien gelten als BirdNET V3 (bisheriges Verhalten).
+     */
+    fun fuerDatei(dateiname: String, ordner: File? = null): ModellAdapter {
+        if (ordner != null) ModellProfil.fuerModell(File(ordner, dateiname))?.let { return it.adapter() }
+        return if (dateiname.contains("perch", ignoreCase = true)) PERCH_V2 else BIRDNET_V3
+    }
 
     /**
      * Liest eine Label-Datei. [umbenennen] ersetzt Namen (Perch -> BirdNET-Schreibweise),
@@ -118,6 +127,7 @@ object ModellAdapterTabelle {
                 }
                 return ModellLabels(sci, com, BooleanArray(namen.size) { namen[it].contains(' ') })
             }
+            LabelFormat.PROFIL_CSV -> throw IllegalArgumentException("Labels eines Modellprofils liest ModellProfil.labelsLesen")
         }
     }
 

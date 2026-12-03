@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +27,7 @@ import androidx.compose.ui.window.rememberWindowState
 import ch.etasystems.amsel.core.annotation.Annotation
 import ch.etasystems.amsel.core.artenliste.ArtImAbgleich
 import ch.etasystems.amsel.core.artenliste.ListenAbgleich
+import ch.etasystems.amsel.data.ArtAngaben
 import ch.etasystems.amsel.data.EigeneArtenlisten
 import ch.etasystems.amsel.data.EigeneListe
 import ch.etasystems.amsel.data.ListenSaison
@@ -37,9 +41,10 @@ import ch.etasystems.amsel.ui.theme.AmselTheme
 import kotlinx.coroutines.launch
 
 /**
- * Listeneditor in eigenem Fenster: eigene Artenlisten (Format v4, gemeinsam mit PIROL) anlegen,
- * aus mitgelieferten kopieren, importieren, bearbeiten, je Art eine Saison setzen, speichern und als
- * Artfilter verwenden. Die Liste in Arbeit laesst sich jederzeit gegen die Erkennungen der Aufnahme
+ * Listeneditor in eigenem Fenster: Artenlisten (Format v4, gemeinsam mit PIROL) anlegen, aus
+ * mitgelieferten kopieren, importieren, bearbeiten (Kopfdaten, je Art Saison, Name, Bemerkung,
+ * Tiergruppe), pruefen wie der PIROL-Editor, speichern, exportieren und als Artfilter verwenden.
+ * Listen im PIROL-Ordner (`lists/` oder Listen-Repo) werden direkt dort bearbeitet. Die Liste in Arbeit laesst sich jederzeit gegen die Erkennungen der Aufnahme
  * bzw. des Projekts pruefen (auch ungespeichert), mit Saison nach dem Aufnahmedatum.
  */
 @Composable
@@ -59,8 +64,11 @@ fun ListenEditorFenster(viewModel: CompareViewModel, onSchliessen: () -> Unit) {
     }
 }
 
-/** Auswahl links: eigene Liste (bearbeitbar, [id] ohne Praefix) oder mitgelieferte (nur lesen, Set-ID). */
-private data class Auswahl(val id: String, val eigen: Boolean)
+/**
+ * Auswahl links: bearbeitbare Liste ([eigen], [id] ohne Praefix; [pirol] = im PIROL-Ordner) oder
+ * mitgelieferte (nur lesen, Set-ID).
+ */
+private data class Auswahl(val id: String, val eigen: Boolean, val pirol: Boolean = false)
 
 @Composable
 private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, onSchliessen: () -> Unit) {
@@ -80,6 +88,8 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
 
     val mitgeliefert = remember { RegionSetRegistry.loadSets().filter { !it.eigen && it.species.isNotEmpty() } }
     var eigene by remember { mutableStateOf(RegionSetRegistry.eigeneListen()) }
+    var pirolListen by remember { mutableStateOf(RegionSetRegistry.pirolListen()) }
+    var pirolOrdner by remember { mutableStateOf(RegionSetRegistry.pirolOrdner()) }
     var aktiverFilter by remember { mutableStateOf(einstellungen.activeRegionSet) }
     var saisonBeachten by remember { mutableStateOf(einstellungen.saisonBeachten) }
 
@@ -87,13 +97,24 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
     // Liste in Arbeit (nur eigene); bei mitgelieferter null
     var arbeit by remember { mutableStateOf<EigeneListe?>(eigene.firstOrNull()) }
     var geaendert by remember { mutableStateOf(false) }
-    var meldung by remember { mutableStateOf(RegionSetRegistry.eigeneHinweise.joinToString("; ")) }
+    var meldung by remember {
+        // Artfilter auf eine Liste, die es nicht mehr gibt: der Scan filtert dann nicht (still), deshalb melden
+        val filterFehlt = einstellungen.activeRegionSet.takeIf { it != "all" && RegionSetRegistry.getSet(it) == null }
+            ?.let { "Artfilter \"$it\" gibt es nicht mehr, der Scan filtert nicht" }
+        mutableStateOf((listOfNotNull(filterFehlt) + RegionSetRegistry.eigeneHinweise + RegionSetRegistry.pirolHinweise).joinToString("; "))
+    }
+    // Ergebnis von "Liste prüfen" (Dialog)
+    var pruefHinweise by remember { mutableStateOf<List<String>?>(null) }
 
     // Rueckfrage bei ungespeicherten Aenderungen: auszufuehrende Aktion danach
     var rueckfrage by remember { mutableStateOf<(() -> Unit)?>(null) }
     var loeschFrage by remember { mutableStateOf(false) }
-    // Saison-Dialog fuer eine Art der Liste in Arbeit
+    // Dialog fuer eine Art der Liste in Arbeit (Saison, Name, Bemerkung, Tiergruppe)
     var saisonFuer by remember { mutableStateOf<String?>(null) }
+
+    /** Bearbeitbare Liste zur Auswahl (eigener Ordner oder PIROL-Ordner). */
+    fun bearbeitbar(a: Auswahl): EigeneListe? =
+        if (!a.eigen) null else (if (a.pirol) pirolListen else eigene).firstOrNull { it.id == a.id }
 
     fun arten(): List<String> = when {
         arbeit != null -> arbeit!!.arten
@@ -106,11 +127,19 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
         val a = arbeit ?: return true
         if (a.arten.isEmpty()) { meldung = "Eine Liste braucht mindestens eine Art (sonst liest PIROL sie nicht)"; return false }
         return try {
-            RegionSetRegistry.eigeneSpeichern(a)
-            eigene = RegionSetRegistry.eigeneListen()
-            arbeit = eigene.firstOrNull { it.id == a.id }
+            val imPirol = auswahl?.pirol == true
+            if (imPirol) {
+                RegionSetRegistry.pirolSpeichern(a)
+                pirolListen = RegionSetRegistry.pirolListen()
+                arbeit = pirolListen.firstOrNull { it.id == a.id }
+            } else {
+                RegionSetRegistry.eigeneSpeichern(a)
+                eigene = RegionSetRegistry.eigeneListen()
+                arbeit = eigene.firstOrNull { it.id == a.id }
+            }
             geaendert = false
-            meldung = "Gespeichert: ${a.name} (${a.arten.size} Arten" + (if (a.hatSaison) ", mit Saison" else "") + ")"
+            meldung = "Gespeichert: ${a.name} (${a.arten.size} Arten" + (if (a.hatSaison) ", mit Saison" else "") + ")" +
+                (arbeit?.datei?.let { " in ${it.path}" } ?: "")
             true
         } catch (e: Exception) {
             meldung = "Speichern fehlgeschlagen: ${e.message}"
@@ -124,13 +153,22 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
 
     fun waehle(neu: Auswahl) = mitRueckfrage {
         auswahl = neu
-        arbeit = if (neu.eigen) eigene.firstOrNull { it.id == neu.id } else null
+        arbeit = bearbeitbar(neu)
         geaendert = false
     }
 
-    fun neueListe(name: String, artenListe: Collection<String>, saison: Map<String, List<Zeitraum>> = emptyMap()) = mitRueckfrage {
-        val id = EigeneArtenlisten.neueId(name, eigene.map { it.id } + mitgeliefert.map { it.id })
-        arbeit = EigeneListe(id = id, name = name, arten = EigeneArtenlisten.bereinigen(artenListe), saison = saison)
+    /** Neue Liste im eigenen Ordner; [vorlage]: Kopfdaten und Angaben je Art uebernehmen (Kopieren). */
+    fun neueListe(
+        name: String, artenListe: Collection<String>, saison: Map<String, List<Zeitraum>> = emptyMap(), vorlage: EigeneListe? = null
+    ) = mitRueckfrage {
+        val id = EigeneArtenlisten.neueId(name, eigene.map { it.id } + pirolListen.map { it.id } + mitgeliefert.map { it.id })
+        val neu = EigeneListe(id = id, name = name, arten = EigeneArtenlisten.bereinigen(artenListe), saison = saison)
+        arbeit = if (vorlage == null) neu else neu.copy(
+            beschreibung = vorlage.beschreibung, autor = vorlage.autor, gruppe = vorlage.gruppe, quelle = vorlage.quelle,
+            angaben = vorlage.angaben,
+            // unbekannte Felder (taxonomy, license ...) mitnehmen, aber nicht ID und Erstellungsdatum
+            roh = vorlage.roh?.let { kotlinx.serialization.json.JsonObject(it.filterKeys { k -> k != "id" && k != "created" }) }
+        )
         auswahl = Auswahl(id, true)
         geaendert = true
         meldung = "Neue Liste, noch nicht gespeichert"
@@ -138,8 +176,7 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
 
     fun aendere(neueArten: Collection<String>) {
         val a = arbeit ?: return
-        val arten = EigeneArtenlisten.bereinigen(neueArten)
-        arbeit = a.copy(arten = arten, saison = a.saison.filterKeys { it in arten })
+        arbeit = a.mitArten(neueArten)
         geaendert = true
     }
 
@@ -178,16 +215,60 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
                         item { Text("Noch keine. Neu anlegen, eine mitgelieferte kopieren oder importieren.", style = MaterialTheme.typography.bodySmall) }
                     }
                     // Neue, noch nicht gespeicherte Liste oben zeigen
-                    val ungespeichert = arbeit?.takeIf { a -> eigene.none { it.id == a.id } }
+                    val ungespeichert = arbeit?.takeIf { a -> auswahl?.pirol != true && eigene.none { it.id == a.id } }
                     if (ungespeichert != null) {
                         item { ListenZeile("${ungespeichert.name} *", true, false) {} }
                     }
-                    items(eigene, key = { it.id }) { l ->
+                    items(eigene, key = { "e_" + it.id }) { l ->
                         ListenZeile(
-                            l.name + (if (l.hatSaison) "  (Saison)" else "") + if (geaendert && arbeit?.id == l.id) " *" else "",
-                            gewaehlt = auswahl?.id == l.id && auswahl?.eigen == true,
+                            l.name + (if (l.hatSaison) "  (Saison)" else "") + if (geaendert && arbeit?.id == l.id && auswahl?.pirol != true) " *" else "",
+                            gewaehlt = auswahl?.id == l.id && auswahl?.eigen == true && auswahl?.pirol != true,
                             istFilter = aktiverFilter == l.setId
                         ) { waehle(Auswahl(l.id, true)) }
+                    }
+                    item {
+                        Spacer(Modifier.height(8.dp))
+                        Text("PIROL-Ordner", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            pirolOrdner?.path ?: "Keiner gewählt: Ordner lists/ von PIROL oder das Listen-Repo wählen; die Listen werden dort bearbeitet",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = {
+                                mitRueckfrage {
+                                    scope.launch {
+                                        val o = Dateidialog.oeffnen(titel = "PIROL-Ordner mit Artenlisten", startOrdner = pirolOrdner, ordnerErlaubt = true)
+                                            .firstOrNull()?.let { if (it.isDirectory) it else it.absoluteFile.parentFile } ?: return@launch
+                                        RegionSetRegistry.pirolOrdnerSetzen(o)
+                                        SettingsStore.save(SettingsStore.load().copy(pirolListenOrdner = o.absolutePath))
+                                        pirolOrdner = RegionSetRegistry.pirolOrdner()
+                                        pirolListen = RegionSetRegistry.pirolListen()
+                                        if (auswahl?.pirol == true) { auswahl = null; arbeit = null; geaendert = false }
+                                        meldung = "${pirolListen.size} Liste(n) im PIROL-Ordner" +
+                                            (if (RegionSetRegistry.pirolHinweise.isNotEmpty()) ": " + RegionSetRegistry.pirolHinweise.joinToString("; ") else "")
+                                    }
+                                }
+                            }) { Text(if (pirolOrdner == null) "Wählen..." else "Anderer...") }
+                            if (pirolOrdner != null) TextButton(onClick = {
+                                mitRueckfrage {
+                                    RegionSetRegistry.pirolNeuLaden()
+                                    pirolListen = RegionSetRegistry.pirolListen()
+                                    auswahl?.takeIf { it.pirol }?.let { arbeit = bearbeitbar(it) }
+                                    geaendert = false
+                                    meldung = "${pirolListen.size} Liste(n) im PIROL-Ordner neu gelesen"
+                                }
+                            }) { Text("Neu lesen") }
+                        }
+                    }
+                    val ungespeichertPirol = arbeit?.takeIf { a -> auswahl?.pirol == true && pirolListen.none { it.id == a.id } }
+                    if (ungespeichertPirol != null) item { ListenZeile("${ungespeichertPirol.name} *", true, false) {} }
+                    items(pirolListen, key = { "p_" + it.id }) { l ->
+                        ListenZeile(
+                            l.name + (if (l.hatSaison) "  (Saison)" else "") + if (geaendert && arbeit?.id == l.id && auswahl?.pirol == true) " *" else "",
+                            gewaehlt = auswahl?.id == l.id && auswahl?.pirol == true,
+                            istFilter = aktiverFilter == l.setId && eigene.none { it.id == l.id }
+                        ) { waehle(Auswahl(l.id, true, pirol = true)) }
                     }
                     item { Spacer(Modifier.height(8.dp)); Text("Mitgeliefert", style = MaterialTheme.typography.titleSmall) }
                     items(mitgeliefert, key = { "m_" + it.id }) { s ->
@@ -201,7 +282,7 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
                     OutlinedButton(
                         onClick = {
                             val name = arbeit?.name ?: mitgeliefert.firstOrNull { it.id == auswahl?.id }?.nameDe ?: "Liste"
-                            neueListe("Kopie von $name", arten(), arbeit?.saison.orEmpty())
+                            neueListe("Kopie von $name", arten(), arbeit?.saison.orEmpty(), vorlage = arbeit)
                         },
                         enabled = auswahl != null
                     ) { Text("Kopieren") }
@@ -230,17 +311,42 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
                         try { o.mkdirs(); java.awt.Desktop.getDesktop().open(o) } catch (e: Exception) { meldung = "Ordner: ${e.message}" }
                     }) { Text("Ordner") }
                 }
-                OutlinedButton(
-                    onClick = { loeschFrage = true },
-                    enabled = arbeit != null && eigene.any { it.id == arbeit?.id },
-                    modifier = Modifier.padding(top = 4.dp)
-                ) { Text("Löschen") }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val a = arbeit ?: return@OutlinedButton
+                            scope.launch {
+                                val ziel = Dateidialog.speichern(
+                                    titel = "Artenliste exportieren (z.B. in den Ordner lists/ von PIROL)",
+                                    vorschlag = java.io.File(pirolOrdner ?: RegionSetRegistry.eigenerOrdner() ?: java.io.File("."), "${a.id}.json"),
+                                    filter = listOf(Dateidialog.Filter("Artenliste (*.json)", listOf("json")))
+                                ) ?: return@launch
+                                var datei = ziel.datei
+                                if (!datei.name.endsWith(".json", ignoreCase = true)) datei = java.io.File(datei.path + ".json")
+                                meldung = try {
+                                    EigeneArtenlisten.exportieren(datei, a)
+                                    if (pirolOrdner != null) { RegionSetRegistry.pirolNeuLaden(); pirolListen = RegionSetRegistry.pirolListen() }
+                                    "Exportiert: ${datei.path}" + if (datei.nameWithoutExtension != a.id) " (Dateiname weicht von der ID ${a.id} ab)" else ""
+                                } catch (e: Exception) { "Export fehlgeschlagen: ${e.message}" }
+                            }
+                        },
+                        enabled = arbeit != null && arbeit?.arten?.isNotEmpty() == true
+                    ) { Text("Exportieren...") }
+                    OutlinedButton(
+                        onClick = { loeschFrage = true },
+                        // Liste aus einer Sammeldatei: AMSEL loescht keine Sammeldatei (sie enthaelt weitere Listen)
+                        enabled = arbeit != null && arbeit?.sammeldatei != true &&
+                            (if (auswahl?.pirol == true) pirolListen else eigene).any { it.id == arbeit?.id }
+                    ) { Text("Löschen") }
+                }
             }
 
             // ===== Mitte: Liste in Arbeit =====
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val a = arbeit
                 if (a != null) {
+                    // Kopfdaten: hoechstens ein Drittel der Hoehe, sonst bleibt fuer die Artenliste nichts
+                    Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                     OutlinedTextField(
                         value = a.name, onValueChange = { arbeit = a.copy(name = it); geaendert = true },
                         label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth()
@@ -249,6 +355,36 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
                         value = a.beschreibung, onValueChange = { arbeit = a.copy(beschreibung = it); geaendert = true },
                         label = { Text("Beschreibung") }, singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
+                    var mehrKopf by remember { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { mehrKopf = !mehrKopf }) {
+                            Text((if (mehrKopf) "▾ " else "▸ ") + "Weitere Angaben", maxLines = 1)
+                        }
+                        Text("ID ${a.id}" + (a.datei?.let { "  ·  ${it.name}" + if (a.sammeldatei) " (Sammeldatei, gespeichert wird ${a.id}.json)" else "" } ?: ""), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+                    }
+                    if (mehrKopf) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = a.nameEn, onValueChange = { arbeit = a.copy(nameEn = it); geaendert = true },
+                                label = { Text("Name englisch") }, placeholder = { Text(a.name) }, singleLine = true, modifier = Modifier.weight(1f)
+                            )
+                            TiergruppeWahl(a.gruppe, mitLeer = false) { arbeit = a.copy(gruppe = it); geaendert = true }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                value = a.autor, onValueChange = { arbeit = a.copy(autor = it); geaendert = true },
+                                label = { Text("Autor") }, singleLine = true, modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = a.quelle, onValueChange = { arbeit = a.copy(quelle = it); geaendert = true },
+                                label = { Text("Quelle") }, placeholder = { Text("Atlas, Rote Liste ...") }, singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    }
                     ArtHinzufuegen(sprache, vorhanden = a.arten.toSet()) { neu -> hinzu(neu) }
                 } else if (auswahl != null) {
                     val s = mitgeliefert.firstOrNull { it.id == auswahl!!.id }
@@ -280,18 +416,28 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listenZustand) {
                     items(sichtbar, key = { it }) { art ->
                         val zr = a?.saison?.get(art).orEmpty()
+                        val ang = a?.angaben?.get(art)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(30.dp)
                             .background(if (art == hervor) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .clickable { hervor = art }) {
                             Text(anzeige(art), style = MaterialTheme.typography.bodySmall, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (ang != null && !ang.leer) {
+                                Text(
+                                    listOfNotNull(ang.name.takeIf { it.isNotBlank() }, ang.gruppe.takeIf { it.isNotBlank() },
+                                        ang.bemerkung.takeIf { it.isNotBlank() }?.let { "\"$it\"" }).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 220.dp).clickable { saisonFuer = art }.padding(horizontal = 4.dp)
+                                )
+                            }
                             if (a != null) {
                                 Text(if (zr.isEmpty()) "ganzjährig" else zr.joinToString(", ") { it.text() },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (zr.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.clickable { saisonFuer = art }.padding(horizontal = 6.dp))
                                 IconButton(onClick = { saisonFuer = art }, modifier = Modifier.size(24.dp)) {
-                                    Icon(Icons.Default.DateRange, "Saison", modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.Edit, "Saison, Name, Bemerkung", modifier = Modifier.size(14.dp))
                                 }
                                 IconButton(onClick = { aendere(a.arten - art) }, modifier = Modifier.size(24.dp)) {
                                     Icon(Icons.Default.Close, "Entfernen", modifier = Modifier.size(14.dp))
@@ -302,8 +448,13 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { speichern() }, enabled = arbeit != null && geaendert) { Text("Speichern") }
+                    OutlinedButton(onClick = {
+                        val a = arbeit ?: return@OutlinedButton
+                        pruefHinweise = EigeneArtenlisten.pruefen(a) { art -> SpeciesRegistry.getSpecies(art.replace('_', ' ')) != null }
+                    }, enabled = arbeit != null) { Text("Liste prüfen") }
                     val setId = setIdDerAuswahl()
-                    val gespeichert = setId != null && (auswahl?.eigen == false || eigene.any { it.id == auswahl?.id })
+                    val gespeichert = setId != null && (auswahl?.eigen == false ||
+                        (if (auswahl?.pirol == true) pirolListen else eigene).any { it.id == auswahl?.id })
                     OutlinedButton(
                         onClick = {
                             if (setId != null) {
@@ -405,17 +556,36 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
             SaisonDialog(
                 titel = anzeige(art),
                 zeitraeume = a.saison[art].orEmpty(),
+                angaben = a.angaben[art] ?: ArtAngaben(),
+                listenGruppe = a.gruppe,
                 onAbbrechen = { saisonFuer = null },
-                onUebernehmen = { neu ->
+                onUebernehmen = { neu, ang ->
                     val cur = arbeit
                     if (cur != null) {
-                        arbeit = cur.copy(saison = if (neu.isEmpty()) cur.saison - art else cur.saison + (art to neu))
+                        arbeit = cur.copy(
+                            saison = if (neu.isEmpty()) cur.saison - art else cur.saison + (art to neu),
+                            angaben = if (ang.leer) cur.angaben - art else cur.angaben + (art to ang)
+                        )
                         geaendert = true
                     }
                     saisonFuer = null
                 }
             )
         }
+    }
+
+    pruefHinweise?.let { h ->
+        AlertDialog(
+            onDismissRequest = { pruefHinweise = null },
+            title = { Text(if (h.isEmpty()) "Liste geprüft: keine Hinweise" else "Liste geprüft: ${h.size} Hinweis(e)") },
+            text = {
+                if (h.isEmpty()) Text("Schreibweise, Arten und Tiergruppen passen.")
+                else LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                    items(h) { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
+                }
+            },
+            confirmButton = { Button(onClick = { pruefHinweise = null }) { Text("OK") } }
+        )
     }
 
     rueckfrage?.let { weiter ->
@@ -428,7 +598,10 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { rueckfrage = null; geaendert = false; weiter() }) { Text("Verwerfen") }
+                    TextButton(onClick = {
+                        // gespeicherten Stand wieder herstellen (neue, ungespeicherte Liste: weg)
+                        rueckfrage = null; geaendert = false; arbeit = auswahl?.let { bearbeitbar(it) }; weiter()
+                    }) { Text("Verwerfen") }
                     TextButton(onClick = { rueckfrage = null }) { Text("Abbrechen") }
                 }
             }
@@ -440,14 +613,18 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
         AlertDialog(
             onDismissRequest = { loeschFrage = false },
             title = { Text("Liste löschen?") },
-            text = { Text("\"${a?.name}\" (Datei ${a?.id}.json) wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.") },
+            text = { Text("\"${a?.name}\" (Datei ${a?.datei?.path ?: "${a?.id}.json"}) wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.") },
             confirmButton = {
                 Button(onClick = {
                     loeschFrage = false
                     if (a != null) {
                         try {
-                            RegionSetRegistry.eigeneLoeschen(a.id)
-                            eigene = RegionSetRegistry.eigeneListen()
+                            val ok = if (auswahl?.pirol == true) {
+                                RegionSetRegistry.pirolLoeschen(a).also { pirolListen = RegionSetRegistry.pirolListen() }
+                            } else {
+                                RegionSetRegistry.eigeneLoeschen(a.id).also { eigene = RegionSetRegistry.eigeneListen() }
+                            }
+                            if (!ok) { meldung = "Nicht gelöscht: ${a.datei?.path ?: a.id} (Datei fehlt oder ist gesperrt)"; return@Button }
                             if (aktiverFilter == a.setId) {
                                 SettingsStore.save(SettingsStore.load().copy(activeRegionSet = "all"))
                                 aktiverFilter = "all"
@@ -466,20 +643,27 @@ private fun EditorInhalt(viewModel: CompareViewModel, schliessenAngefragt: Int, 
 }
 
 /**
- * Saison einer Art: Monate antippen (zusammenhaengende werden ein Zeitraum, auch ueber den
- * Jahreswechsel) oder Zeitraeume als Text, z.B. "04-20..08-31, 11..02". Leer = ganzjaehrig.
+ * Angaben zu einer Art: Saison (Monate antippen, zusammenhaengende werden ein Zeitraum, auch ueber
+ * den Jahreswechsel, oder Zeitraeume als Text, z.B. "04-20..08-31, 11..02"; leer = ganzjaehrig),
+ * Name in der Liste, Bemerkung und abweichende Tiergruppe (v4 species_info).
  */
 @Composable
-private fun SaisonDialog(titel: String, zeitraeume: List<Zeitraum>, onAbbrechen: () -> Unit, onUebernehmen: (List<Zeitraum>) -> Unit) {
+private fun SaisonDialog(
+    titel: String, zeitraeume: List<Zeitraum>, angaben: ArtAngaben, listenGruppe: String,
+    onAbbrechen: () -> Unit, onUebernehmen: (List<Zeitraum>, ArtAngaben) -> Unit
+) {
     var text by remember { mutableStateOf(ListenSaison.schreiben(zeitraeume)) }
+    var name by remember { mutableStateOf(angaben.name) }
+    var bemerkung by remember { mutableStateOf(angaben.bemerkung) }
+    var gruppe by remember { mutableStateOf(angaben.gruppe) }
     val (gelesen, fehler) = ListenSaison.lesen(text)
     val monate = gelesen?.let { ListenSaison.monate(it) }.orEmpty()
     AlertDialog(
         onDismissRequest = onAbbrechen,
-        title = { Text("Saison: $titel") },
+        title = { Text(titel) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Monate antippen:", style = MaterialTheme.typography.bodySmall)
+                Text("Saison: Monate antippen", style = MaterialTheme.typography.bodySmall)
                 for (reihe in listOf(1..6, 7..12)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (m in reihe) {
@@ -508,11 +692,46 @@ private fun SaisonDialog(titel: String, zeitraeume: List<Zeitraum>, onAbbrechen:
                     style = MaterialTheme.typography.bodySmall,
                     color = if (fehler != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, singleLine = true,
+                    label = { Text("Name in der Liste (nur Rückfall, z.B. für Nicht-Vögel)") }, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = bemerkung, onValueChange = { bemerkung = it }, singleLine = true,
+                    label = { Text("Bemerkung") }, modifier = Modifier.fillMaxWidth()
+                )
+                TiergruppeWahl(gruppe, mitLeer = true, leerText = "wie die Liste ($listenGruppe)") { gruppe = it }
             }
         },
-        confirmButton = { Button(onClick = { gelesen?.let(onUebernehmen) }, enabled = fehler == null) { Text("Übernehmen") } },
+        confirmButton = {
+            Button(
+                onClick = { gelesen?.let { onUebernehmen(it, ArtAngaben(name.trim(), bemerkung.trim(), gruppe.trim())) } },
+                enabled = fehler == null
+            ) { Text("Übernehmen") }
+        },
         dismissButton = { TextButton(onClick = onAbbrechen) { Text("Abbrechen") } }
     )
+}
+
+/** Tiergruppe aus dem Vokabular (v4, 3.4); ein anderer Wert aus der Datei bleibt waehlbar. */
+@Composable
+private fun TiergruppeWahl(wert: String, mitLeer: Boolean, leerText: String = "", onWahl: (String) -> Unit) {
+    var offen by remember { mutableStateOf(false) }
+    val vokabular = EigeneArtenlisten.TIERGRUPPEN
+    val anzeige = when {
+        wert.isBlank() -> leerText
+        else -> vokabular.firstOrNull { it.first == wert }?.let { "${it.second} (${it.first})" } ?: "$wert (unbekannt)"
+    }
+    Box {
+        OutlinedButton(onClick = { offen = true }) { Text("Tiergruppe: $anzeige ▾", style = MaterialTheme.typography.labelMedium) }
+        DropdownMenu(expanded = offen, onDismissRequest = { offen = false }) {
+            if (mitLeer) DropdownMenuItem(text = { Text(leerText) }, onClick = { onWahl(""); offen = false })
+            for ((k, n) in vokabular) DropdownMenuItem(text = { Text("$n ($k)") }, onClick = { onWahl(k); offen = false })
+            if (wert.isNotBlank() && vokabular.none { it.first == wert }) {
+                DropdownMenuItem(text = { Text("$wert (aus der Datei)") }, onClick = { offen = false })
+            }
+        }
+    }
 }
 
 @Composable

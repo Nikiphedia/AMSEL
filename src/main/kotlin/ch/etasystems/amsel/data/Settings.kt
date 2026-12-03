@@ -178,6 +178,8 @@ data class AppSettings(
     val erkennungsVorfilter: Boolean = true,
     /** Artfilter: Saison der Artenliste beachten (Art ausserhalb ihrer Zeitraeume wird ausgefiltert). */
     val saisonBeachten: Boolean = true,
+    /** Ordner mit Artenlisten von PIROL (Ordner `lists/` oder Listen-Repo), im Listeneditor direkt bearbeitet; leer = keiner */
+    val pirolListenOrdner: String = "",
     /** Artenerkennung auf der NVIDIA-Grafikkarte (CUDA). Ohne Karte, GPU-Paket oder Bibliotheken: CPU. */
     val gpuInferenz: Boolean = false,
     /** Ordner mit cuDNN (und auf Wunsch CUDA) fuer die GPU. Leer = nur CUDA_PATH und PATH. */

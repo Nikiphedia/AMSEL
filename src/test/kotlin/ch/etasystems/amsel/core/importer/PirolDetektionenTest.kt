@@ -142,6 +142,53 @@ class PirolDetektionenTest {
     }
 
     @Test
+    fun `Gewaehlte Alternative - Modell-Art aus verifications_jsonl, erstes Ereignis zaehlt`() {
+        val o = ordner()
+        val tabelle = o.datei(
+            "recording.selections.txt",
+            (listOf(kopf.joinToString("\t")) + listOf(
+                // Im Feld Singdrossel statt Amsel gewaehlt, danach noch einmal umgewaehlt
+                zeile("Begin Time (s)" to "3", "End Time (s)" to "6", "Species" to "Turdus philomelos", "Confidence" to "0.400", "Status" to "CONFIRMED", "Cluster" to "x", "Windows" to "1"),
+                // Ereignis nennt die Art, die jetzt auch in der Tabelle steht: nichts zu melden
+                zeile("Begin Time (s)" to "9", "End Time (s)" to "12", "Species" to "Parus major", "Confidence" to "0.600", "Status" to "CONFIRMED", "Cluster" to "y", "Windows" to "1"),
+                zeile("Begin Time (s)" to "20", "End Time (s)" to "23", "Species" to "Parus major", "Confidence" to "0.600", "Cluster" to "z", "Windows" to "1")
+            )).joinToString("\n")
+        )
+        o.datei(
+            "detections.jsonl",
+            listOf(
+                """{"id":"x","scientificName":"Turdus philomelos","confidence":0.4,"candidates":[{"scientificName":"Turdus merula","commonName":"Amsel","confidence":0.7}]}""",
+                """{"id":"y","scientificName":"Parus major","confidence":0.6}""",
+                """{"id":"z","scientificName":"Parus major","confidence":0.6}"""
+            ).joinToString("\n")
+        )
+        o.datei(
+            "verifications.jsonl",
+            listOf(
+                """{"detectionId":"x","status":"CONFIRMED","verifiedAtMs":1,"actionType":"ALTERNATIVE_CONFIRMED","newValue":"Turdus merula"}""",
+                """{"detectionId":"x","status":"CONFIRMED","verifiedAtMs":2,"actionType":"ALTERNATIVE_CONFIRMED","newValue":"Turdus viscivorus"}""",
+                """{"detectionId":"y","status":"CONFIRMED","verifiedAtMs":3,"actionType":"ALTERNATIVE_CONFIRMED","newValue":"Parus_major"}""",
+                """{"detectionId":"z","status":"CONFIRMED","verifiedAtMs":4}""",
+                "kaputt"
+            ).joinToString("\n")
+        )
+        val roh = RavenSelectionImporter.importiere(tabelle, "f1")
+        val det = assertNotNull(PirolDetektionen.dateiZurTabelle(tabelle))
+        assertEquals("Turdus merula", PirolDetektionen.lese(det).getValue("x").modellArt)
+        val (x, y, z) = PirolDetektionen.ergaenze(roh.annotationen, PirolDetektionen.lese(det), roh.spalten).annotationen
+        assertEquals("Turdus merula", x.zusatz[PirolDetektionen.MODELLART])
+        assertTrue("Alternative gewählt, Modell: Turdus merula" in x.notes, x.notes)
+        assertTrue(x.label.startsWith("Turdus philomelos"))                // gewaehlte Art bleibt die Art
+        assertNull(y.zusatz[PirolDetektionen.MODELLART])
+        assertNull(z.zusatz[PirolDetektionen.MODELLART])
+        assertTrue(PirolDetektionen.MODELLART in RavenSelectionImporter.PIROL_SPALTEN)   // Export reicht sie durch
+        assertEquals(
+            "verifications.rescan-20261128-170000.jsonl",
+            PirolDetektionen.verifikationsDatei(File(o, "detections.rescan-20261128-170000.jsonl"))?.name
+        )
+    }
+
+    @Test
     fun `Tabelle ab 0_1_5 - Felder der Tabelle bleiben, Detektion ueberschreibt nichts`() {
         val o = ordner()
         val k = kopf + listOf("Memo", "Count", "Atlas Code", "Note")

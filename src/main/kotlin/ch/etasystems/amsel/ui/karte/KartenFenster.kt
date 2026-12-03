@@ -77,6 +77,9 @@ import ch.etasystems.amsel.ui.theme.AmselTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ch.etasystems.amsel.ui.annotation.ListenFilter
+import androidx.compose.ui.draw.clipToBounds
+import ch.etasystems.amsel.ui.annotation.ListenFilterLeiste
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.min
@@ -121,7 +124,10 @@ fun KartenFenster(
     ladeDateiOrte: suspend () -> Map<String, DateiOrt> = { emptyMap() },
     /** Fertige Punkte statt der Erkennungen aus [quelle] (z.B. Artenuebersicht); Klick liefert deren annotationId */
     festePunkte: List<KartenPunkt>? = null,
-    titel: String = "AMSEL — Karte"
+    titel: String = "AMSEL — Karte",
+    /** Filter der Erkennungsliste (Konfidenz, Haeufigkeit, Status); null = ohne Filterleiste */
+    listenFilter: ListenFilter? = null,
+    onListenFilter: (ListenFilter) -> Unit = {}
 ) {
     Window(
         onCloseRequest = onSchliessen,
@@ -138,7 +144,7 @@ fun KartenFenster(
     ) {
         AmselTheme {
             Surface(modifier = Modifier.fillMaxSize()) {
-                KartenInhalt(quelle, onZeigeAnnotation, nachModell, ladeDateiOrte, festePunkte)
+                KartenInhalt(quelle, onZeigeAnnotation, nachModell, ladeDateiOrte, festePunkte, listenFilter, onListenFilter)
             }
         }
     }
@@ -151,7 +157,9 @@ private fun KartenInhalt(
     onZeigeAnnotation: (String) -> Unit,
     nachModell: Boolean,
     ladeDateiOrte: suspend () -> Map<String, DateiOrt>,
-    festePunkte: List<KartenPunkt>?
+    festePunkte: List<KartenPunkt>?,
+    listenFilter: ListenFilter?,
+    onListenFilter: (ListenFilter) -> Unit
 ) {
     var grundlage by remember { mutableStateOf(Kartengrundlage.SWISSTOPO_KARTE) }
     var zoom by remember { mutableStateOf(8) }
@@ -171,8 +179,12 @@ private fun KartenInhalt(
         tracks = withContext(Dispatchers.IO) { KartenDaten.tracks(quelle.dateien) }
         dateiOrte = ladeDateiOrte()
     }
-    val allePunkte = remember(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte, festePunkte) {
-        festePunkte ?: KartenDaten.punkte(quelle.annotationen, quelle.aktiveDateiId, tracks, dateiOrte, quelle.dateien)
+    // Gleicher Filter wie die Erkennungsliste; die Haeufigkeit zaehlt hier ueber alle geladenen Dateien
+    val annotationen = remember(quelle.annotationen, listenFilter) {
+        listenFilter?.anwenden(quelle.annotationen) ?: quelle.annotationen
+    }
+    val allePunkte = remember(annotationen, quelle.aktiveDateiId, tracks, dateiOrte, festePunkte) {
+        festePunkte ?: KartenDaten.punkte(annotationen, quelle.aktiveDateiId, tracks, dateiOrte, quelle.dateien)
     }
     // Modellvergleich: Quellen in derselben Reihenfolge und Farbe wie Tabelle und Sonogramm
     val quellen = remember(allePunkte) {
@@ -311,7 +323,24 @@ private fun KartenInhalt(
             }
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color(0xFF2B2B2B))) {
+        if (listenFilter != null && festePunkte == null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ListenFilterLeiste(listenFilter, onListenFilter, modifier = Modifier.width(420.dp), mitTasten = false)
+                Text(
+                    "${punkte.size} Punkt(e)" + if (listenFilter.aktiv) ", Filter wie in der Erkennungsliste" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (listenFilter.aktiv) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
+
+        // clipToBounds: Kacheln am Rand ragen sonst ueber die Kopfzeilen (Filterleiste war verdeckt)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color(0xFF2B2B2B))) {
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()

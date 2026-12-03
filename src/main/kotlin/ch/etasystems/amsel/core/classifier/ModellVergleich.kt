@@ -31,7 +31,9 @@ object ModellVergleich {
         else -> ModellAdapterTabelle.anzeigeName(schluessel).ifEmpty { schluessel }
     }
 
-    private fun ohneProzent(label: String) = label.replace(Regex("\\s*\\(\\d+%\\)\\s*$"), "").trim()
+    // einmal angelegt (heisser Pfad: Art-Schluessel je Erkennung bei jeder Listenaenderung)
+    private val PROZENT_AM_ENDE = Regex("\\s*\\(\\d+%\\)\\s*$")
+    private fun ohneProzent(label: String) = label.replace(PROZENT_AM_ENDE, "").trim()
 
     /** Hauptkandidat: der zum Label passende, sonst der mit der hoechsten Konfidenz. */
     internal fun hauptKandidat(a: Annotation) = ohneProzent(a.label).let { name ->

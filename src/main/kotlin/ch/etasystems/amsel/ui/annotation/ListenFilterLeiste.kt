@@ -48,7 +48,9 @@ internal fun vorlagenName(filter: ListenFilter): String =
 fun ListenFilterLeiste(
     filter: ListenFilter,
     onFilter: (ListenFilter) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Hinweis auf die Tasten J/N (nur in der Erkennungsliste sinnvoll) */
+    mitTasten: Boolean = true
 ) {
     var menueOffen by remember { mutableStateOf(false) }
     var anpassen by remember { mutableStateOf(false) }
@@ -138,7 +140,7 @@ fun ListenFilterLeiste(
                     )
                 }
             }
-            Text(
+            if (mitTasten) Text(
                 "J bestätigen, N verwerfen (springt zur nächsten), Strg+Pfeil blättern",
                 style = klein, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)

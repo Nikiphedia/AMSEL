@@ -175,9 +175,13 @@ class ModelRegistry(
         if (model.type == "birdnet_v3" || model.type == "birdnet_v2") return
 
         File(modelsDir, filename).delete()
-        if (model.labelsFilename != null) {
+        // Label-Datei nur loeschen, wenn kein anderes Modell sie nennt (z.B. FP16 und FP32 mit gemeinsamen Labels)
+        val nochGebraucht = config.models.filter { it.filename != filename }.mapNotNull { it.labelsFilename }.toSet()
+        if (model.labelsFilename != null && model.labelsFilename !in nochGebraucht) {
             File(modelsDir, model.labelsFilename).delete()
         }
+        // Modellprofil daneben (pirol-model/1)
+        File(modelsDir, File(filename).nameWithoutExtension + ch.etasystems.amsel.core.classifier.ModellProfil.ENDUNG).delete()
 
         val updated = config.copy(
             models = config.models.filter { it.filename != filename },
@@ -199,6 +203,20 @@ class ModelRegistry(
     private fun classifyModel(onnxFile: File): ModelEntry {
         val name = onnxFile.nameWithoutExtension
         val sizeMB = onnxFile.length() / (1024 * 1024)
+
+        // Eigenes Modell mit Profil (pirol-model/1, z.B. Nighthawk aus PIROL)
+        ch.etasystems.amsel.core.classifier.ModellProfil.fuerModell(onnxFile)?.let { p ->
+            val lf = File(modelsDir, p.labels.datei)
+            return ModelEntry(
+                filename = onnxFile.name,
+                labelsFilename = lf.name.takeIf { lf.exists() },
+                name = p.name,
+                version = "",
+                type = "custom",
+                speciesCount = if (lf.exists()) countCsvLines(lf) else null,
+                fileSizeMB = sizeMB
+            )
+        }
 
         // Labels-Datei suchen (gleicher Name mit .csv)
         val labelsFile = listOf(

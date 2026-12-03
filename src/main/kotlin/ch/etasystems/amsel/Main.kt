@@ -16,6 +16,7 @@ import ch.etasystems.amsel.core.classifier.BirdNetBridge
 import ch.etasystems.amsel.data.AppSettings
 import ch.etasystems.amsel.data.SettingsStore
 import ch.etasystems.amsel.data.RegionSetRegistry
+import ch.etasystems.amsel.data.resolvedModelDir
 import ch.etasystems.amsel.data.SpeciesRegistry
 import java.io.File
 
@@ -27,6 +28,10 @@ fun main() {
     val amselDataDir = File(System.getProperty("user.home"), "Documents/AMSEL")
     SpeciesRegistry.initialize(amselDataDir)
     RegionSetRegistry.initialize(amselDataDir)
+    // Artenlisten im PIROL-Ordner (Listeneditor, Artfilter)
+    SettingsStore.load().pirolListenOrdner.takeIf { it.isNotBlank() }?.let { RegionSetRegistry.pirolOrdnerSetzen(File(it)) }
+    // Modellprofile (pirol-model/1) einmal lesen: Namen eigener Modelle in Kandidatenliste und Modellvergleich
+    try { ch.etasystems.amsel.core.classifier.ModellProfil.ordnerLesen(SettingsStore.load().resolvedModelDir()) } catch (_: Exception) { }
 
     application {
     val initialSettings = remember { SettingsStore.load() }

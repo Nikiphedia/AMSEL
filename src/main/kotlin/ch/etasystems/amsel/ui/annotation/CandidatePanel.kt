@@ -58,7 +58,7 @@ fun CandidatePanel(
     // candidates.isEmpty() ist OK — der "Art hinzufuegen" Button muss trotzdem sichtbar sein
 
     // Aktuelle Art aus dem Label extrahieren (zum Hervorheben)
-    val currentSpecies = annotation.label.replace(Regex("\\s*\\(\\d+%\\)\\s*$"), "").trim()
+    val currentSpecies = annotation.label.replace(PROZENT_AM_ENDE, "").trim()
 
     Surface(
         modifier = modifier.fillMaxWidth(),

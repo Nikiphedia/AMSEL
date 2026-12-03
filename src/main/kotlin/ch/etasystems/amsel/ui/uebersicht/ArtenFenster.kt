@@ -25,10 +25,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,8 @@ import ch.etasystems.amsel.core.uebersicht.ArtGruppe
 import ch.etasystems.amsel.core.uebersicht.ArtStatus
 import ch.etasystems.amsel.core.uebersicht.ArtZeile
 import ch.etasystems.amsel.core.uebersicht.ArtenUebersicht
+import ch.etasystems.amsel.core.uebersicht.UebersichtFilter
+import ch.etasystems.amsel.core.uebersicht.UebersichtSortierung
 import ch.etasystems.amsel.data.ProjectStore
 import ch.etasystems.amsel.data.SettingsStore
 import ch.etasystems.amsel.ui.compare.CompareViewModel
@@ -64,6 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 private val TAG = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 private val TAG_KURZ = DateTimeFormatter.ofPattern("dd.MM.")
@@ -71,6 +76,9 @@ private val TAG_KURZ = DateTimeFormatter.ofPattern("dd.MM.")
 private val GRUEN = Color(0xFF4CAF50)
 private val ROT = Color(0xFFE57373)
 private val GELB = Color(0xFFFFC107)
+
+/** Hoechster Wert des Haeufigkeits-Schiebers; ganz rechts heisst "ohne Grenze". */
+private const val ANZAHL_SKALA = 50
 
 private enum class Filter(val text: String) { ALLE("Alle"), OFFEN("Mit offenen"), BESTAETIGT("Bestätigt"), VERWORFEN("Verworfen") }
 
@@ -122,6 +130,7 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
     var filter by remember { mutableStateOf(Filter.ALLE) }
     var geraetFilter by remember { mutableStateOf("") }
     var suche by remember { mutableStateOf("") }
+    var uFilter by remember { mutableStateOf(UebersichtFilter()) }
     var offenArten by remember { mutableStateOf(emptySet<String>()) }
     var nurBestaetigtExport by remember { mutableStateOf(true) }
     var karteOffen by remember { mutableStateOf(false) }
@@ -193,8 +202,11 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
         }
     }
 
-    // Gefilterte Sicht
-    val sichtbar = arten.mapNotNull { art ->
+    // Gefilterte Sicht: erst Konfidenz und Haeufigkeit (zaehlt alle Erkennungen der Art), dann Status, Geraet, Suche
+    val nachWerten = remember(arten, uFilter) { uFilter.anwenden(arten) }
+    // Anderer Filter oder andere Sortierung: an den Anfang (sonst haelt die Liste die bisher oberste Zeile fest)
+    LaunchedEffect(uFilter, filter, geraetFilter, suche) { liste.scrollToItem(0) }
+    val sichtbar = nachWerten.mapNotNull { art ->
         if (suche.isNotBlank() && !art.name.contains(suche, ignoreCase = true) && !art.wissName.contains(suche, ignoreCase = true)) return@mapNotNull null
         val gruppen = art.gruppen.filter { g ->
             (geraetFilter.isEmpty() || g.geraet == geraetFilter) && when (filter) {
@@ -245,6 +257,7 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
                 placeholder = { Text("Art suchen") }, modifier = Modifier.width(220.dp)
             )
         }
+        WerteFilter(uFilter, { uFilter = it }, sichtbar = sichtbar.size, gesamt = arten.size)
         HorizontalDivider()
 
         // Kopf
@@ -426,6 +439,49 @@ private fun Aktionen(
         }
         if (onZurueck != null) TextButton(onClick = onZurueck, enabled = aktiv, contentPadding = rand, modifier = klein) {
             Text("zurücksetzen", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** Konfidenz der Erkennung und Erkennungen je Art von/bis, Sortierung. */
+@Composable
+private fun WerteFilter(filter: UebersichtFilter, onFilter: (UebersichtFilter) -> Unit, sichtbar: Int, gesamt: Int) {
+    val klein = MaterialTheme.typography.labelSmall
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(240.dp)) {
+            Text("Konfidenz ${(filter.minKonfidenz * 100).roundToInt()} bis ${(filter.maxKonfidenz * 100).roundToInt()} %", style = klein)
+            RangeSlider(
+                value = filter.minKonfidenz..filter.maxKonfidenz,
+                onValueChange = { r ->
+                    onFilter(filter.copy(minKonfidenz = (r.start * 20).roundToInt() / 20f, maxKonfidenz = (r.endInclusive * 20).roundToInt() / 20f))
+                },
+                valueRange = 0f..1f, steps = 19, modifier = Modifier.height(28.dp)
+            )
+        }
+        Column(Modifier.width(240.dp)) {
+            val maxText = if (filter.maxAnzahl == UebersichtFilter.OHNE_GRENZE) "beliebig" else filter.maxAnzahl.toString()
+            Text("Erkennungen je Art ${filter.minAnzahl} bis $maxText", style = klein)
+            RangeSlider(
+                value = filter.minAnzahl.coerceAtMost(ANZAHL_SKALA).toFloat()..filter.maxAnzahl.coerceAtMost(ANZAHL_SKALA).toFloat(),
+                onValueChange = { r ->
+                    val max = r.endInclusive.roundToInt()
+                    onFilter(filter.copy(
+                        minAnzahl = r.start.roundToInt().coerceAtLeast(1),
+                        maxAnzahl = if (max >= ANZAHL_SKALA) UebersichtFilter.OHNE_GRENZE else max
+                    ))
+                },
+                // stufenlos, gerundet: 48 Rasterpunkte waeren zu dicht
+                valueRange = 1f..ANZAHL_SKALA.toFloat(), modifier = Modifier.height(28.dp)
+            )
+        }
+        Text("Sortieren:", style = klein)
+        for (s in UebersichtSortierung.entries) {
+            FilterChip(selected = filter.sortierung == s, onClick = { onFilter(filter.copy(sortierung = s)) },
+                label = { Text(s.text, style = klein) }, modifier = Modifier.height(28.dp))
+        }
+        if (filter.aktiv) {
+            TextButton(onClick = { onFilter(UebersichtFilter(sortierung = filter.sortierung)) }) { Text("Filter aufheben", style = klein) }
+            Text("$sichtbar von $gesamt Arten", style = klein, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

@@ -63,6 +63,9 @@ class OnnxBirdNetV3(
             return SettingsStore.load().resolvedModelDir().also { it.mkdirs() }
         }
 
+        /** Modellordner aus den Einstellungen. */
+        fun modellOrdner(): File = defaultModelsDir()
+
         /** Sucht das V3-Modell im Standard-Verzeichnis */
         fun findModel(): File? {
             val dir = defaultModelsDir()
@@ -81,9 +84,10 @@ class OnnxBirdNetV3(
         fun fuerDatei(dateiname: String, ordner: File = defaultModelsDir(), inferenzWunsch: InferenzWunsch? = null): OnnxBirdNetV3? {
             val datei = File(ordner, dateiname)
             if (!datei.isFile || datei.extension.lowercase() != "onnx") return null
-            val adapter = ModellAdapterTabelle.fuerDatei(dateiname)
+            val adapter = ModellAdapterTabelle.fuerDatei(dateiname, ordner)
             val eigeneLabels = File(ordner, datei.nameWithoutExtension + "_labels.csv")
             val labels = when {
+                adapter.profil != null -> File(ordner, adapter.profil.labels.datei).absolutePath
                 eigeneLabels.exists() || adapter !== ModellAdapterTabelle.BIRDNET_V3 -> eigeneLabels.absolutePath
                 else -> null  // BirdNET: bekannte Label-Dateien suchen
             }
@@ -111,6 +115,8 @@ class OnnxBirdNetV3(
          */
         fun pruefeAuswahl(dateiname: String, ordner: File = defaultModelsDir()): String? {
             if (dateiname == "_python_bridge") return null
+            // Fehlerhaftes Profil daneben: den Grund nennen, nicht still als BirdNET pruefen
+            ModellProfil.fehler(File(ordner, dateiname))?.let { return "Modellprofil fehlerhaft: $it" }
             val klassifikator = fuerDatei(dateiname, ordner) ?: return "Modelldatei fehlt: $dateiname"
             return try { klassifikator.pruefen() } finally { klassifikator.close() }
         }
@@ -136,6 +142,8 @@ class OnnxBirdNetV3(
     /** Name des Eingangs und des Prediction-Ausgangs, einmal beim Laden bestimmt. */
     private var inputName: String = ""
     private var predictionOutput: String? = null
+    /** Eingang ohne Stapel-Dimension ([Samples] statt [n, Samples], z.B. Nighthawk): je run() ein Fenster */
+    private var eingangEinDim = false
     private var sessionFailed = false
     /** Session rechnet mit CUDA (dann mehrere Fenster je run()) */
     @Volatile private var aufGpu = false
@@ -180,6 +188,13 @@ class OnnxBirdNetV3(
             )
         }
 
+        // Ultraschall-Modell: eine Quelle mit kleinerer Rate wird nicht hochgerechnet (wie PIROL)
+        adapter.profil?.minQuellrate?.let { mindestens ->
+            if (sampleRate < mindestens) throw IllegalStateException(
+                "${adapter.name} braucht Aufnahmen mit mindestens $mindestens Hz, diese hat $sampleRate Hz"
+            )
+        }
+
         val session = ensureSession()
             ?: throw IllegalStateException("${adapter.name}-Modell konnte nicht geladen werden: ${modelFile.absolutePath}")
 
@@ -201,7 +216,8 @@ class OnnxBirdNetV3(
             val resampleMs = (System.nanoTime() - resampleStart) / 1_000_000.0
 
             // 2. Chunk-Ranges berechnen (keine Kopien)
-            val chunkSamples = (zielRate * chunkDurationSec).toInt()
+            // gerundet wie PIROL (round(sampleRate * windowSec)); bei ganzzahligem Produkt gleich wie bisher
+            val chunkSamples = Math.round(zielRate * chunkDurationSec.toDouble()).toInt()
             val hopSamples = if (overlap > 0f) {
                 (chunkSamples - (zielRate * overlap).toInt()).coerceAtLeast(1)
             } else {
@@ -237,7 +253,7 @@ class OnnxBirdNetV3(
             // Jede Coroutine kopiert ihren Chunk lokal — vermeidet shared-buffer Konflikte
             // Auf der GPU mehrere Fenster je run() (gemessen: Stapel 16 ~4x schneller als einzeln),
             // auf der CPU einzeln wie bisher (Stapel brachte dort nichts, siehe Messung B3)
-            val stapel = if (aufGpu && predictionOutput != null) GPU_STAPEL else 1
+            val stapel = if (aufGpu && predictionOutput != null && !eingangEinDim) GPU_STAPEL else 1
             // Rechnet die DFT auf der GPU, reichen 4 Laeufe (gemessen gleich schnell wie 11): weniger CPU-Last
             // Im Hintergrund (Einstellung): halbe Threads, tiefe Prioritaet; gilt ab dem naechsten Abschnitt
             val dispatcher = when {
@@ -311,7 +327,11 @@ class OnnxBirdNetV3(
         val eingabe = if (chunks.size == 1) chunks[0] else FloatArray(chunks.size * laenge).also { alle ->
             chunks.forEachIndexed { i, c -> System.arraycopy(c, 0, alle, i * laenge, laenge) }
         }
-        val tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(eingabe), longArrayOf(chunks.size.toLong(), laenge.toLong()))
+        val form = if (eingangEinDim) {
+            require(chunks.size == 1) { "Eingang ohne Stapel-Dimension: nur ein Fenster je Aufruf" }
+            longArrayOf(laenge.toLong())
+        } else longArrayOf(chunks.size.toLong(), laenge.toLong())
+        val tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(eingabe), form)
 
         return try {
             // Das Result haelt nativen Speicher und muss geschlossen werden; die Scores sind eine Java-Kopie.
@@ -346,17 +366,22 @@ class OnnxBirdNetV3(
         minConfidence: Float
     ): List<ClassifierResult> {
         val endTimeSec = startTimeSec + chunkDurationSec
+        // Profil mit eigener Mindestschwelle: es gilt die hoehere (wie PIROL)
+        val schwelle = maxOf(minConfidence, adapter.profil?.minKonfidenz ?: 0f)
+        // Softmax ueber alle Klassen des Fensters (Profil), sonst Wert je Klasse
+        val softmax = if (adapter.profil?.softmax == true) softmax(roh) else null
 
         // Alle Arten mit Index sammeln (Geraeuschklassen auslassen), Modellausgang in Wert 0..1
         // umrechnen und absteigend sortieren
         val scoredIndices = roh.indices
             .filter { it < labels.anzahl && labels.istArt[it] }
-            .map { Pair(it, adapter.wert(roh[it])) }
+            .map { Pair(it, softmax?.get(it) ?: adapter.wert(roh[it])) }
             .sortedByDescending { it.second }
 
-        // Mindestens 3 Kandidaten, aber alle ueber minConfidence
-        val aboveThreshold = scoredIndices.filter { it.second >= minConfidence }
-        val candidates = if (aboveThreshold.size >= 3) {
+        // Mindestens 3 Kandidaten, aber alle ueber der Schwelle
+        val aboveThreshold = scoredIndices.filter { it.second >= schwelle }
+        val candidates = if (aboveThreshold.size >= 3 || adapter.profil?.minKonfidenz != null) {
+            // Profil mit eigener Mindestschwelle: nichts darunter auffuellen, sonst wirkt sie nicht (PIROL: Schwelle hart)
             aboveThreshold.take(10)
         } else {
             // Unter 3 ueber Schwelle: auffuellen mit naechstbesten
@@ -425,6 +450,15 @@ class OnnxBirdNetV3(
         }
     }
 
+    /** Softmax ueber ein Fenster (numerisch stabil). */
+    private fun softmax(roh: FloatArray): FloatArray {
+        if (roh.isEmpty()) return roh
+        val max = roh.max()
+        val e = DoubleArray(roh.size) { kotlin.math.exp((roh[it] - max).toDouble()) }
+        val summe = e.sum()
+        return FloatArray(roh.size) { (e[it] / summe).toFloat() }
+    }
+
     /** Skaliert das Fenster so, dass der groesste Betrag [spitze] ist. Reine Stille bleibt unveraendert. */
     private fun aufSpitzeNormieren(chunk: FloatArray, spitze: Float) {
         var max = 0f
@@ -485,10 +519,13 @@ class OnnxBirdNetV3(
             // Eingang und Prediction-Ausgang einmal bestimmen: der Ausgang, dessen letzte
             // Dimension zur Label-Anzahl passt. Nicht eindeutig -> null, dann wird je Fenster gesucht.
             inputName = session.inputNames.first()
-            predictionOutput = session.outputInfo.entries.filter { (_, node) ->
-                val shape = (node.info as? TensorInfo)?.shape
-                shape != null && shape.isNotEmpty() && shape.last() == labels.anzahl.toLong()
-            }.map { it.key }.singleOrNull()
+            eingangEinDim = (session.inputInfo[inputName]?.info as? TensorInfo)?.shape?.size == 1
+            // Profil: der genannte Ausgang (Nighthawk hat vier); sonst nach der Label-Anzahl
+            predictionOutput = adapter.profil?.ausgang?.takeIf { it in session.outputNames }
+                ?: session.outputInfo.entries.filter { (_, node) ->
+                    val shape = (node.info as? TensorInfo)?.shape
+                    shape != null && shape.isNotEmpty() && shape.last() == labels.anzahl.toLong()
+                }.map { it.key }.singleOrNull()
 
             // Modell-Info loggen
             logger.info("{} geladen: {}", adapter.name, modelFile.name)
@@ -564,9 +601,12 @@ class OnnxBirdNetV3(
      * @return null wenn sie rechnet, sonst der Fehler (z.B. fehlendes cuDNN, das erst beim ersten run() auffaellt)
      */
     private fun probe(env: OrtEnvironment, session: OrtSession): Exception? = try {
-        val fenster = (adapter.sampleRate * adapter.fensterSek).toInt()
+        val fenster = Math.round(adapter.sampleRate * adapter.fensterSek.toDouble()).toInt()
         val start = System.nanoTime()
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(GPU_STAPEL * fenster)), longArrayOf(GPU_STAPEL.toLong(), fenster.toLong())).use { t ->
+        // Eingang ohne Stapel-Dimension: ein Fenster, sonst gleich der Stapel des Scans
+        val einDim = (session.inputInfo[session.inputNames.first()]?.info as? TensorInfo)?.shape?.size == 1
+        val form = if (einDim) longArrayOf(fenster.toLong()) else longArrayOf(GPU_STAPEL.toLong(), fenster.toLong())
+        OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(form.fold(1L) { a, b -> a * b }.toInt())), form).use { t ->
             session.run(mapOf(session.inputNames.first() to t)).close()
         }
         logger.info("{} rechnet auf der GPU (CUDA), Proberechnung {} ms", adapter.name, (System.nanoTime() - start) / 1_000_000)
@@ -580,6 +620,11 @@ class OnnxBirdNetV3(
 
     /** Labels im Format der Modellart laden. Fehler bleiben nicht still: ohne Labels ist das Modell unbrauchbar. */
     private fun loadLabels() {
+        adapter.profil?.let { p ->
+            labels = ModellProfil.labelsLesen(labelsFile, p.labels, p.ignorieren)
+            logger.info("Labels geladen (Profil {}): {} Klassen, davon {} gemeldet", p.id, labels.anzahl, labels.istArt.count { it })
+            return
+        }
         val synonyme = if (adapter.labelFormat == LabelFormat.NAMENSLISTE) ModellAdapterTabelle.perchSynonyme else emptyMap()
         labels = ModellAdapterTabelle.labelsLesen(labelsFile, adapter.labelFormat, synonyme)
         logger.info("Labels geladen: {} Klassen, davon {} Arten", labels.anzahl, labels.istArt.count { it })
@@ -593,14 +638,27 @@ class OnnxBirdNetV3(
     fun pruefen(): String? {
         if (!modelFile.exists()) return "Modelldatei fehlt: ${modelFile.name}"
         if (!labelsFile.exists()) return "Label-Datei fehlt: ${labelsFile.name}"
+        // Profil: Pruefsummen wie beim Import in PIROL (falsche oder halb kopierte Datei)
+        adapter.profil?.let { p ->
+            if (ModellProfil.sha256(modelFile) != p.modellSha256) return "Prüfsumme von ${modelFile.name} stimmt nicht mit dem Profil überein"
+            val labelSumme = p.labels.sha256?.lowercase()
+            if (labelSumme != null && ModellProfil.sha256(labelsFile) != labelSumme) return "Prüfsumme von ${labelsFile.name} stimmt nicht mit dem Profil überein"
+        }
         val session = ensureSession() ?: return "Modell lässt sich nicht laden: ${ladeFehler ?: modelFile.name}"
         if (labels.anzahl == 0) return "Label-Datei ${labelsFile.name} enthaelt keine Namen"
 
-        val fenster = (adapter.sampleRate * adapter.fensterSek).toInt()
+        val fenster = Math.round(adapter.sampleRate * adapter.fensterSek.toDouble()).toInt()
         val eingang = (session.inputInfo[inputName]?.info as? TensorInfo)?.shape
         val fest = eingang?.lastOrNull()?.takeIf { it > 0 }
         if (fest != null && fest != fenster.toLong()) {
             return "Modell erwartet $fest Samples je Fenster, ${adapter.name} rechnet mit $fenster"
+        }
+        adapter.profil?.let { p ->
+            if (p.ausgang !in session.outputNames) return "Ausgang \"${p.ausgang}\" aus dem Profil fehlt im Modell"
+            val form = (session.outputInfo[p.ausgang]?.info as? TensorInfo)?.shape
+            if (form != null && form.last() > 0 && form.last() != labels.anzahl.toLong()) {
+                return "Ausgang ${p.ausgang} hat ${form.last()} Werte, ${labelsFile.name} nennt ${labels.anzahl} Namen"
+            }
         }
         if (predictionOutput == null) {
             return "Kein Ausgang des Modells hat ${labels.anzahl} Werte (so viele Namen stehen in ${labelsFile.name})"
