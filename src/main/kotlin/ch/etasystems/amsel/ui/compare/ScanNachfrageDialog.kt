@@ -47,7 +47,10 @@ fun ScanNachfrageDialog(
     /** Nur im Stapel: Antwort fuer alle weiteren Dateien uebernehmen */
     fuerAlle: Boolean = false,
     onFuerAlle: ((Boolean) -> Unit)? = null,
-    abbrechenText: String = "Abbrechen"
+    abbrechenText: String = "Abbrechen",
+    /** Text, wenn es noch keine Erkennungen gibt (beim Scan aller Dateien: Mehrzahl) */
+    leerText: String = "Diese Datei hat noch keine Erkennungen.",
+    vorhandenText: String = "Vorhandene Erkennungen:"
 ) {
     var gewaehlt by remember { mutableStateOf(aktivesModell.takeIf { a -> modelle.any { it.filename == a } } ?: modelle.firstOrNull()?.filename.orEmpty()) }
     var auchAeltere by remember { mutableStateOf(true) }
@@ -62,9 +65,9 @@ fun ScanNachfrageDialog(
         text = {
             Column(modifier = Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (vorhanden.isEmpty()) {
-                    Text("Diese Datei hat noch keine Erkennungen.", style = MaterialTheme.typography.bodyMedium)
+                    Text(leerText, style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text("Vorhandene Erkennungen:", style = MaterialTheme.typography.labelLarge)
+                    Text(vorhandenText, style = MaterialTheme.typography.labelLarge)
                     for (v in vorhanden) {
                         Text(
                             "${v.bezeichnung}: ${v.anzahl}" +

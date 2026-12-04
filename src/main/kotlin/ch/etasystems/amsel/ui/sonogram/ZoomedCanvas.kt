@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -85,6 +86,8 @@ fun ZoomedCanvas(
     // Space+Klick: Play ab Position (AP-52)
     isSpaceHeld: Boolean = false,
     onClickToSeek: ((timeSec: Float) -> Unit)? = null,
+    /** Klick in die Zeitachse unter dem Sonogramm: Wiedergabe ab dieser Stelle */
+    onZeitachseKlick: ((timeSec: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // Mel-Bitmap: gecacht, nur bei Daten-/Palette-Aenderung neu (NICHT bei Log/Lin Toggle)
@@ -147,6 +150,9 @@ fun ZoomedCanvas(
 
     // Hover-Position fuer Cursor-Info Overlay (Hz + kHz + Note + Zeit)
     var hoverPosition by remember { mutableStateOf<Offset?>(null) }
+    // Maus ueber der Zeitachse: x-Position fuer den Hinweis "Klick: ab hier abspielen"
+    var achseHoverX by remember { mutableStateOf<Float?>(null) }
+    val currentOnZeitachseKlick by rememberUpdatedState(onZeitachseKlick)
 
     val axisLeft = 50f
     val axisBottom = 30f
@@ -202,6 +208,7 @@ fun ZoomedCanvas(
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         if (event.type == PointerEventType.Exit) {
                             hoverPosition = null
+                            achseHoverX = null
                         } else {
                             val pos = event.changes.firstOrNull()?.position
                             if (pos != null && pos.x >= axisLeft && pos.y <= size.height - axisBottom
@@ -210,6 +217,8 @@ fun ZoomedCanvas(
                             } else {
                                 hoverPosition = null
                             }
+                            achseHoverX = if (pos != null && currentOnZeitachseKlick != null && pos.x >= axisLeft &&
+                                pos.x <= size.width && pos.y > size.height - axisBottom && pos.y <= size.height) pos.x else null
                         }
                     }
                 }
@@ -309,6 +318,42 @@ fun ZoomedCanvas(
                         editDragAnnotationId = null
                     }
                 )
+            }
+            // Klick in die Zeitachse (unter dem Sonogramm): Wiedergabe ab dort. Vorher liess sich die
+            // Wiedergabelinie nur mit gehaltener Leertaste + Klick versetzen; darauf kam niemand.
+            // Im ersten Durchgang und mit consume(): die Klick-Erkennung des Sonogramms (Auswahl
+            // aufheben, Markierung waehlen) sieht den Klick dann nicht mehr.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    var druckAufAchse = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull() ?: continue
+                        val p = change.position
+                        val aufAchse = p.x >= axisLeft && p.x <= size.width &&
+                            p.y > size.height - axisBottom && p.y <= size.height
+                        when (event.type) {
+                            PointerEventType.Press -> {
+                                druckAufAchse = aufAchse && event.buttons.isPrimaryPressed && currentOnZeitachseKlick != null
+                                if (druckAufAchse) change.consume()
+                            }
+                            PointerEventType.Release -> {
+                                val klick = currentOnZeitachseKlick
+                                if (druckAufAchse && aufAchse && klick != null) {
+                                    change.consume()
+                                    val plotWidth = size.width - axisLeft
+                                    val duration = currentViewEnd - currentViewStart
+                                    if (plotWidth > 0f && duration > 0f) {
+                                        val zeit = currentViewStart + ((p.x - axisLeft) / plotWidth) * duration
+                                        klick(zeit.coerceIn(currentViewStart, currentViewEnd))
+                                    }
+                                }
+                                druckAufAchse = false
+                            }
+                            else -> if (druckAufAchse) change.consume()
+                        }
+                    }
+                }
             }
             // Space+Klick: Play ab Klickposition (AP-52)
             .pointerInput(isSpaceHeld, onClickToSeek) {
@@ -652,6 +697,27 @@ fun ZoomedCanvas(
                     close()
                 }
                 drawPath(pathBottom, Color(0xFFFF4444))
+            }
+
+            // Maus ueber der Zeitachse: Stelle markieren und sagen, was ein Klick tut
+            achseHoverX?.let { hx ->
+                drawLine(
+                    color = Color(0x99FF4444),
+                    start = Offset(hx, 0f),
+                    end = Offset(hx, plotHeight),
+                    strokeWidth = 1f
+                )
+                val hinweis = textMeasurer.measure(
+                    "Klick: ab hier abspielen",
+                    androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 11.sp)
+                )
+                val tx = (hx + 8f).coerceAtMost(axisLeft + plotWidth - hinweis.size.width - 4f).coerceAtLeast(axisLeft)
+                val ty = (plotHeight - hinweis.size.height - 6f).coerceAtLeast(0f)
+                drawRect(
+                    Color(0xCC000000), topLeft = Offset(tx - 3f, ty - 1f),
+                    size = androidx.compose.ui.geometry.Size(hinweis.size.width + 6f, hinweis.size.height + 2f)
+                )
+                drawText(textLayoutResult = hinweis, topLeft = Offset(tx, ty))
             }
         }
 

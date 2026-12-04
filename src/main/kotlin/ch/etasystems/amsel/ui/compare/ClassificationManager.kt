@@ -62,7 +62,26 @@ data class ClassificationAudioProvider(
     /** Beim Laden als gestoert erkannte Kanaele (ab 1): der Mehrkanal-Scan laesst sie aus */
     val gestoerteKanaele: () -> List<Int> = { emptyList() },
     /** Beginn der aktiven Aufnahme (Datum/Zeit der Metadaten) fuer die Saison der Artenliste; null = unbekannt */
-    val aufnahmeBeginn: () -> java.time.LocalDateTime? = { null }
+    val aufnahmeBeginn: () -> java.time.LocalDateTime? = { null },
+    /** Quelle einer beliebigen geladenen Datei (fuer "Alle geladenen Dateien scannen"); null = nicht geladen */
+    val scanQuelle: (dateiId: String) -> ScanQuelle? = { null }
+)
+
+/**
+ * Was ein Scan von seiner Datei braucht, beim Start festgehalten. Vorher las der Scan je Abschnitt
+ * Audio und Datei-Id der gerade aktiven Datei: ein Dateiwechsel mitten im Scan las den Rest aus der
+ * anderen Datei, darum war der Wechsel waehrend eines Scans gesperrt.
+ */
+data class ScanQuelle(
+    val dateiId: String,
+    val audioFile: File?,
+    val audioSegment: AudioSegment?,
+    val pcmCache: PcmCacheFile?,
+    val dauerSek: Float,
+    val sliceManager: ch.etasystems.amsel.core.audio.SliceManager?,
+    val kanaele: Int = 1,
+    val gestoerteKanaele: List<Int> = emptyList(),
+    val aufnahmeBeginn: java.time.LocalDateTime? = null
 )
 
 /**
@@ -160,17 +179,93 @@ class ClassificationManager(
 
     /** Laufenden Scan abbrechen. Was schon gerechnet und angezeigt ist, bleibt. */
     fun scanAbbrechen() {
-        val job = backgroundScanJob ?: return
-        if (!job.isActive) return
-        job.cancel()
+        val alle = alleJob?.takeIf { it.isActive }
+        val job = backgroundScanJob?.takeIf { it.isActive }
+        if (alle == null && job == null) return
+        alle?.cancel()
+        job?.cancel()
         onStatusUpdate("Scan abgebrochen: bereits gefundene Erkennungen bleiben", "")
     }
 
     /** Job des aktuellen Scans (fuer Abbruch bei Neustart) */
+    @Volatile
     private var backgroundScanJob: Job? = null
 
-    /** true, solange ein Scan rechnet (beide Phasen). Er liest Audio und Datei-Id der aktiven Datei. */
-    fun scanLaeuft(): Boolean = backgroundScanJob?.isActive == true
+    /** Lauf "Alle geladenen Dateien scannen": startet die Scans der Dateien nacheinander */
+    @Volatile
+    private var alleJob: Job? = null
+
+    /** true, solange ein Scan rechnet (beide Phasen, auch der Lauf ueber alle Dateien). */
+    fun scanLaeuft(): Boolean = backgroundScanJob?.isActive == true || alleJob?.isActive == true
+
+    /** true, solange der Lauf ueber alle Dateien laeuft: ein weiterer Scan wuerde ihn stoeren. */
+    private fun alleLaufen(): Boolean {
+        if (alleJob?.isActive != true) return false
+        onStatusUpdate("Scan aller Dateien läuft: erst abwarten oder abbrechen", null)
+        return true
+    }
+
+    /** Die aktive Datei als Scan-Quelle (F5, Kontextmenue, Stapel). */
+    private fun aktiveQuelle() = ScanQuelle(
+        dateiId = audioData.activeAudioFileId(),
+        audioFile = audioData.audioFile(),
+        audioSegment = audioData.audioSegment(),
+        pcmCache = audioData.pcmCache(),
+        dauerSek = audioData.totalDurationSec(),
+        sliceManager = audioData.sliceManager(),
+        kanaele = audioData.kanaele(),
+        gestoerteKanaele = audioData.gestoerteKanaele(),
+        aufnahmeBeginn = audioData.aufnahmeBeginn()
+    )
+
+    /**
+     * Alle geladenen Dateien nacheinander ganz scannen, im Hintergrund: die Oberflaeche bleibt frei,
+     * Dateien wechseln und anhoeren geht weiter. Gleichzeitig rechnen braechte kein Tempo, das Modell
+     * nutzt schon alle Prozessorkerne.
+     * @param dateiIds in dieser Reihenfolge; nicht (mehr) geladene werden ausgelassen
+     */
+    fun alleScannen(dateiIds: List<String>, auchAeltereScans: Boolean) {
+        if (scanLaeuft()) {
+            onStatusUpdate("Es läuft schon ein Scan: erst abwarten oder abbrechen", null)
+            return
+        }
+        if (dateiIds.isEmpty()) return
+        alleJob = scope.launch {
+            var erkennungen = 0
+            var gescannt = 0
+            val fehler = mutableListOf<String>()
+            try {
+                for ((i, id) in dateiIds.withIndex()) {
+                    ensureActive()
+                    val quelle = audioData.scanQuelle(id) ?: continue
+                    ersetzeAeltereScans = auchAeltereScans
+                    letzterAusgang = null
+                    // Frueh gescheitert (kein Audio, kein Modell): kein Job, der Ausgang steht schon fest
+                    scanBirdNetInternal(null, ganzeDatei = true, vorgabe = quelle, dateiZaehler = (i + 1) to dateiIds.size)?.join()
+                    ensureActive()
+                    val a = letzterAusgang
+                    val name = quelle.audioFile?.name ?: id
+                    when {
+                        a == null -> fehler += "$name: nicht gestartet"
+                        a.fehler != null -> fehler += "$name: ${a.fehler}"
+                        else -> { gescannt++; erkennungen += a.erkennungen }
+                    }
+                    // Ohne Modell scheitert jede weitere Datei gleich
+                    if (a?.modellFehlt == true) break
+                }
+                onStatusUpdate(
+                    "Alle Dateien gescannt: $erkennungen Erkennungen in $gescannt von ${dateiIds.size} Dateien" +
+                        (if (fehler.isNotEmpty()) " — Fehler: " + fehler.joinToString("; ") else ""),
+                    ""
+                )
+                PerformanceLog.eintrag("Alle Dateien gescannt: $gescannt von ${dateiIds.size}, $erkennungen Erkennungen, ${fehler.size} Fehler")
+            } catch (e: CancellationException) {
+                // Abbruch: auch den Scan der laufenden Datei beenden
+                backgroundScanJob?.cancel()
+                throw e
+            }
+        }
+    }
 
     data class State(
         val isSearching: Boolean = false,
@@ -452,15 +547,15 @@ class ClassificationManager(
      * Scan auf ihren Bereich beschraenken, darum wird die Auswahl vorher aufgehoben.
      */
     suspend fun scanUndWarten(auchAeltereScans: Boolean): ScanAusgang {
+        if (alleLaufen()) return ScanAusgang(0, "Scan aller Dateien im Hauptfenster läuft")
         annotationManager.aktiveAufheben()
         // Der Zustand der Oberflaeche zieht verzoegert nach; der Scan liest die aktive Annotation dort
         withTimeoutOrNull(2_000) { while (audioData.activeAnnotation() != null) delay(20) }
         ersetzeAeltereScans = auchAeltereScans
         letzterAusgang = null
-        withContext(Dispatchers.IO) { scanBirdNetInternal(regionAnnotationId = null, ganzeDatei = true) }
         // Frueh gescheitert (kein Audio, kein Modell): kein eigener Job; nicht auf einen aelteren warten
-        letzterAusgang?.let { return it }
-        backgroundScanJob?.join()
+        val job = withContext(Dispatchers.IO) { scanBirdNetInternal(regionAnnotationId = null, ganzeDatei = true) }
+        job?.join()
         return letzterAusgang ?: ScanAusgang(0, "Scan nicht gestartet")
     }
 
@@ -473,6 +568,7 @@ class ClassificationManager(
      * Ohne ONNX-Modell prueft [scanBirdNetInternal] Python; das gehoert in den Hintergrund.
      */
     private fun scanStarten(regionAnnotationId: String?, ganzeDatei: Boolean = false) {
+        if (alleLaufen()) return
         if (onnxClassifier.isAvailable()) {
             scanBirdNetInternal(regionAnnotationId, ganzeDatei)
             return
@@ -501,6 +597,7 @@ class ClassificationManager(
      * Klick startete danach einen eigenen Scan. Mit ONNX-Modell wird sie gar nicht gebraucht.
      */
     fun analyseStarten() {
+        if (alleLaufen()) return
         if (onnxClassifier.isAvailable()) {
             fullScanBirdNet()
             return
@@ -526,14 +623,25 @@ class ClassificationManager(
      * @param regionAnnotationId nur den Bereich dieser Markierung (Kontextmenue)
      * @param ganzeDatei true = ganze Datei, auch wenn eine Markierung aktiv ist (Scan-Nachfrage, Stapel);
      *   false = Bereich der aktiven Markierung, falls eine aktiv ist
+     * @param vorgabe diese Datei im Hintergrund scannen ("Alle geladenen Dateien"): Oberflaeche nicht
+     *   sperren, nicht zoomen, keine Markierung waehlen; null = die aktive Datei wie bisher
+     * @param dateiZaehler (Nummer, Anzahl) fuer die Fortschrittsanzeige beim Lauf ueber alle Dateien
+     * @return Job des Scans; null, wenn er gar nicht startete (Ausgang steht dann in [letzterAusgang])
      */
-    private fun scanBirdNetInternal(regionAnnotationId: String?, ganzeDatei: Boolean = false) {
-        val audioFile = audioData.audioFile()
-        val segment = audioData.audioSegment()
+    private fun scanBirdNetInternal(
+        regionAnnotationId: String?,
+        ganzeDatei: Boolean = false,
+        vorgabe: ScanQuelle? = null,
+        dateiZaehler: Pair<Int, Int>? = null
+    ): Job? {
+        val quelle = vorgabe ?: aktiveQuelle()
+        val imHintergrund = vorgabe != null
+        val audioFile = quelle.audioFile
+        val segment = quelle.audioSegment
         if (audioFile == null && segment == null) {
             onStatusUpdate("Kein Audio -- zuerst Datei importieren", null)
             letzterAusgang = ScanAusgang(0, "kein Audio geladen")
-            return
+            return null
         }
 
         if (!onnxClassifier.isAvailable() && !BirdNetBridge.isAvailable()) {
@@ -541,7 +649,7 @@ class ClassificationManager(
             val grund = onnxClassifier.pruefen() ?: "Modell nicht verfügbar"
             onStatusUpdate("BirdNET nicht verfügbar ($grund) — ONNX-Modell mit Labels in den Modellordner legen oder Python + birdnetlib installieren", null)
             letzterAusgang = ScanAusgang(0, "Modell nicht verfügbar: $grund", modellFehlt = true)
-            return
+            return null
         }
 
         // Laufenden Hintergrund-Scan abbrechen
@@ -551,11 +659,11 @@ class ClassificationManager(
 
         // Scan-Bereich bestimmen
         val annotations = audioData.annotations()
-        val totalDurationSec = audioData.totalDurationSec()
+        val totalDurationSec = quelle.dauerSek
         val scanStart: Float?
         val scanEnd: Float?
         if (regionAnnotationId != null) {
-            val ann = annotations.find { it.id == regionAnnotationId } ?: return
+            val ann = annotations.find { it.id == regionAnnotationId } ?: return null
             val annDuration = ann.endTimeSec - ann.startTimeSec
             if (annDuration >= 3f) {
                 scanStart = ann.startTimeSec
@@ -567,29 +675,35 @@ class ClassificationManager(
             }
             annotationManager.selectAnnotation(regionAnnotationId)
         } else {
-            val activeAnn = if (ganzeDatei) null else audioData.activeAnnotation()
+            val activeAnn = if (ganzeDatei || imHintergrund) null else audioData.activeAnnotation()
             scanStart = activeAnn?.startTimeSec
             scanEnd = activeAnn?.endTimeSec
         }
 
-        val sm = audioData.sliceManager()
+        val sm = quelle.sliceManager
         logger.debug("[FullScan] Start: file={}, slices={}, duration={}s", audioFile?.name, sm?.sliceCount, totalDurationSec)
 
         // Ersetzt werden nur offene Erkennungen desselben Modells in dieser Datei (ScanHerkunft)
-        val dateiId = audioData.activeAudioFileId()
+        val dateiId = quelle.dateiId
+        // Die gescannte Datei ist (noch) die angezeigte: nur dann Zoom, Auswahl und Messwerte aus der Ansicht
+        fun istAngezeigt() = audioData.activeAudioFileId() == dateiId
+        fun messDaten() = if (istAngezeigt()) audioData.messwertDaten() else null
+        fun zeigen() = !imHintergrund && istAngezeigt()
+        // Oberflaeche nur sperren und freigeben, wenn dieser Scan sie gesperrt hat
+        fun oberflaeche(gesperrt: Boolean) { if (!imHintergrund) onProcessingChanged(gesperrt) }
         val scanArt = if (onnxClassifier.isAvailable()) onnxClassifier.adapter.art
             else ch.etasystems.amsel.core.classifier.ModellAdapterTabelle.ART_BIRDNET_PYTHON
         val auchAeltere = ersetzeAeltereScans
         ersetzeAeltereScans = true
         val ersetzbar = { a: Annotation ->
-            ch.etasystems.amsel.core.classifier.ScanHerkunft.ersetzbar(a, dateiId, dateiId, scanArt, auchAeltere)
+            ch.etasystems.amsel.core.classifier.ScanHerkunft.ersetzbar(a, dateiId, audioData.activeAudioFileId(), scanArt, auchAeltere)
         }
         fun ohneDoppelte(neu: List<Annotation>): List<Annotation> =
             ch.etasystems.amsel.core.classifier.ScanHerkunft.ohneDoppelte(
-                neu, annotationManager.state.value.annotations.filterNot(ersetzbar), dateiId, dateiId, scanArt
+                neu, annotationManager.state.value.annotations.filterNot(ersetzbar), dateiId, audioData.activeAudioFileId(), scanArt
             )
 
-        backgroundScanJob = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             val scanStartNano = System.nanoTime()
             // Ein neuer Scan oder reset() ersetzt backgroundScanJob: danach schreibt dieser (alte) Job
             // weder Fortschritt noch Ausgang noch "Oberflaeche frei" (sonst landete das im neuen Scan)
@@ -602,12 +716,14 @@ class ClassificationManager(
                     "Slices ${sm?.sliceCount ?: 1}, Bereich ${if (scanStart != null) "$scanStart-$scanEnd s" else "ganze Datei"}, " +
                     "Modell ${onnxClassifier.name}"
             )
-            onProcessingChanged(true)
+            oberflaeche(true)
             onStatusUpdate("BirdNET analysiert...", null)
             // Fortschritt: ueber Abschnitte, sonst der gewaehlte Bereich in einem Stueck
             val abschnittsScan = sm != null && !sm.isSingleSlice && scanStart == null
             _scanFortschritt.value = ch.etasystems.amsel.core.classifier.ScanFortschritt(
                 datei = audioFile?.name.orEmpty(),
+                dateiNr = dateiZaehler?.first ?: 0,
+                dateien = dateiZaehler?.second ?: 0,
                 gesamtSek = if (abschnittsScan) sm!!.slices.sumOf { (it.endSec - it.startSec).toDouble() }.toFloat()
                     else (scanEnd ?: totalDurationSec) - (scanStart ?: 0f),
                 erledigtSek = 0f,
@@ -634,8 +750,9 @@ class ClassificationManager(
                     // ============================================================
 
                     // Viewport-Position ermitteln
-                    val viewStart = audioData.viewStartSec()
-                    val viewEnd = audioData.viewEndSec()
+                    // (nur wenn die Datei angezeigt ist; sonst der erste Abschnitt)
+                    val viewStart = if (zeigen()) audioData.viewStartSec() else -1f
+                    val viewEnd = if (zeigen()) audioData.viewEndSec() else -1f
 
                     // Phase 1: Slice finden der den Viewport enthaelt
                     val viewportSliceIndex = sm.slices.indexOfFirst { slice ->
@@ -653,6 +770,7 @@ class ClassificationManager(
                     logger.debug("[FullScan] Phase 1: Viewport-Slice {} ({}-{}s)", priorityIndex, prioritySlice.startSec, prioritySlice.endSec)
 
                     val priorityResults = analyzeAudioRange(
+                        quelle,
                         settings, useFiltered, filterConfig,
                         prioritySlice.startSec, prioritySlice.endSec
                     )
@@ -664,17 +782,17 @@ class ClassificationManager(
                     // Phase 1: Sofort Ergebnisse anzeigen + UI freigeben
                     if (priorityResults.isNotEmpty()) {
                         val t0 = System.nanoTime()
-                        val tempAnnotations = ohneDoppelte(createAnnotationsFromResultsQuick(priorityResults, allResults))
+                        val tempAnnotations = ohneDoppelte(createAnnotationsFromResultsQuick(priorityResults, allResults, quelle))
                         val anlegenMs = PerformanceLog.msSeit(t0)
                         annotationManager.mergeAnnotations(
                             keep = { ann -> !ersetzbar(ann) },
                             newAnnotations = tempAnnotations,
-                            activeId = tempAnnotations.firstOrNull()?.id,
-                            spectrogramData = audioData.messwertDaten()
+                            activeId = if (zeigen()) tempAnnotations.firstOrNull()?.id else null,
+                            spectrogramData = messDaten()
                         )
                         val uebernehmenMs = PerformanceLog.msSeit(t0) - anlegenMs
                         // Zoom auf erste Detektion (Liste kann nach Artenset und Doppelten leer sein)
-                        tempAnnotations.firstOrNull()?.let { first ->
+                        tempAnnotations.firstOrNull()?.takeIf { zeigen() }?.let { first ->
                             val margin = (first.endTimeSec - first.startTimeSec) * 0.5f
                             onZoomToRange(
                                 (first.startTimeSec - margin).coerceAtLeast(0f),
@@ -688,7 +806,7 @@ class ClassificationManager(
                         )
                     }
                     val t1 = System.nanoTime()
-                    onProcessingChanged(false)  // UI FREIGEBEN nach Phase 1
+                    oberflaeche(false)  // UI FREIGEBEN nach Phase 1
                     PerformanceLog.eintrag("  Oberflaeche freigeben ${PerformanceLog.f1(PerformanceLog.msSeit(t1))} ms")
                     _isBackgroundScanning.value = true
                     logger.debug("[FullScan] Phase 1 fertig: {} Detektionen, UI freigegeben", priorityResults.size)
@@ -711,6 +829,7 @@ class ClassificationManager(
                         fortschritt { it.copy(abschnitt = i + 2) }
 
                         val sliceResults = analyzeAudioRange(
+                        quelle,
                             settings, useFiltered, filterConfig,
                             slice.startSec, slice.endSec
                         )
@@ -723,16 +842,16 @@ class ClassificationManager(
                         if (sliceResults.isNotEmpty() && !letzter && System.nanoTime() - letzterZwischenstand >= ZWISCHENSTAND_NS) {
                             letzterZwischenstand = System.nanoTime()
                             val dedupSoFar = deduplicateOverlapDetections(allResults, sm.overlapSec)
-                            val filteredSoFar = applyRegionFilter(dedupSoFar, settings)
+                            val filteredSoFar = applyRegionFilter(dedupSoFar, settings, quelle.aufnahmeBeginn)
                             val candidateMap = buildCandidateMap(dedupSoFar)
                             val (progressiveAnnotations, _, _) = createAnnotationsFromResults(
-                                filteredSoFar, candidateMap
+                                filteredSoFar, candidateMap, dateiId
                             )
                             annotationManager.mergeAnnotations(
                                 keep = { ann -> !ersetzbar(ann) },
                                 newAnnotations = ohneDoppelte(progressiveAnnotations),
                                 activeId = null,  // Aktive Annotation nicht aendern
-                                spectrogramData = audioData.messwertDaten()
+                                spectrogramData = messDaten()
                             )
                         }
                     }
@@ -752,6 +871,7 @@ class ClassificationManager(
                     onStatusUpdate("BirdNET analysiert$scanRegion...", null)
 
                     val results = analyzeAudioRange(
+                        quelle,
                         settings, useFiltered, filterConfig,
                         rangeStart, rangeEnd
                     )
@@ -766,20 +886,20 @@ class ClassificationManager(
                 PerformanceLog.eintrag("Scan: alle Abschnitte gerechnet nach ${PerformanceLog.f1(gerechnetMs)} ms, ${allResults.size} Treffer")
 
                 if (allResults.isEmpty()) {
-                    onProcessingChanged(false)
+                    oberflaeche(false)
                     onStatusUpdate("BirdNET: Keine Arten erkannt — min. Konfidenz: ${settings.birdnetMinConf}", "")
                     ausgang(ScanAusgang(0, null, hinweis = "keine Arten über der Mindest-Konfidenz"))
                     return@launch
                 }
 
                 // Post-Filter: Artenset auf BirdNET-Ergebnisse anwenden
-                val filteredResults = applyRegionFilter(allResults, settings)
+                val filteredResults = applyRegionFilter(allResults, settings, quelle.aufnahmeBeginn)
 
                 logger.debug("[FullScan] Post-Filter ({}): {} → {} Detektionen",
                     settings.activeRegionSet, allResults.size, filteredResults.size)
 
                 if (filteredResults.isEmpty() && allResults.isNotEmpty()) {
-                    onProcessingChanged(false)
+                    oberflaeche(false)
                     onStatusUpdate(
                         "BirdNET: ${allResults.size} Detektionen, aber keine im aktiven Artenset — Filter prüfen?",
                         ""
@@ -792,7 +912,7 @@ class ClassificationManager(
                 val sliceCandidatesMap = buildCandidateMap(allResults)
 
                 // Ergebnisse zu Annotationen konvertieren (nur gefilterte Arten)
-                val (alleNeuen, speciesColorMap, speciesCounts) = createAnnotationsFromResults(filteredResults, sliceCandidatesMap)
+                val (alleNeuen, speciesColorMap, speciesCounts) = createAnnotationsFromResults(filteredResults, sliceCandidatesMap, dateiId)
                 val newAnnotations = ohneDoppelte(alleNeuen)
                 ausgang(ScanAusgang(newAnnotations.size, null))
 
@@ -813,11 +933,11 @@ class ClassificationManager(
                             (ann.endTimeSec < scanStart || ann.startTimeSec > scanEnd))
                     },
                     newAnnotations = newAnnotations,
-                    activeId = newAnnotations.firstOrNull()?.id,
-                    spectrogramData = audioData.messwertDaten()
+                    activeId = if (zeigen()) newAnnotations.firstOrNull()?.id else null,
+                    spectrogramData = messDaten()
                 )
                 ergebnisUebernommen = true
-                onProcessingChanged(false)
+                oberflaeche(false)
                 onStatusUpdate(
                     "BirdNET: ${newAnnotations.size} Detektionen, " +
                         "${speciesColorMap.size} Arten — " +
@@ -833,7 +953,7 @@ class ClassificationManager(
                 )
 
                 // Zoom auf erste Detektion + Referenz-Suche ausloesen
-                if (newAnnotations.isNotEmpty()) {
+                if (newAnnotations.isNotEmpty() && zeigen()) {
                     val first = newAnnotations.first()
                     val margin = (first.endTimeSec - first.startTimeSec) * 0.5f
                     onZoomToRange(
@@ -861,14 +981,14 @@ class ClassificationManager(
                 // Abgeloest durch einen neuen Scan oder reset(): dessen Zustand nicht anfassen
                 if (aktuell()) {
                     _isBackgroundScanning.value = false
-                    onProcessingChanged(false)
+                    oberflaeche(false)
                     if (!ergebnisUebernommen) letzterAusgang = ScanAusgang(0, "abgebrochen")
                 }
             } catch (e: Exception) {
                 logger.debug("[FullScan] EXCEPTION", e)
                 if (aktuell()) {
                     _isBackgroundScanning.value = false
-                    onProcessingChanged(false)
+                    oberflaeche(false)
                     onStatusUpdate("BirdNET Fehler: ${e.message}", "")
                 }
                 ausgang(ScanAusgang(0, "Fehler: ${e.message ?: e.javaClass.simpleName}"))
@@ -877,12 +997,17 @@ class ClassificationManager(
                 if (_scanFortschritt.value?.startNano == scanStartNano) _scanFortschritt.value = null
             }
         }
+        // Erst eintragen, dann starten: der Job vergleicht sich mit backgroundScanJob
+        backgroundScanJob = job
+        job.start()
+        return job
     }
 
     /**
      * Analysiert einen Zeitbereich mit BirdNET. Laedt Audio aus Segment oder PcmCache.
      */
     private suspend fun analyzeAudioRange(
+        quelle: ScanQuelle,
         settings: AppSettings,
         useFiltered: Boolean,
         filterConfig: FilterConfig,
@@ -891,18 +1016,18 @@ class ClassificationManager(
     ): List<ClassifierResult> {
         val startNano = System.nanoTime()
 
-        val pcmCache = audioData.pcmCache()
+        val pcmCache = quelle.pcmCache
         val audioSeg = if (pcmCache != null) {
             pcmCache.readRange(startSec, endSec)
         } else {
-            val full = audioData.audioSegment() ?: return emptyList()
+            val full = quelle.audioSegment ?: return emptyList()
             full.subRangeSec(startSec, endSec)
         }
 
         val sr = audioSeg.sampleRate
         // Mehrkanal-Scan: alle (nicht gestoerten) Kanaele aus der Quelldatei, nur wenn ihre Zeitachse
         // zum geladenen Audio passt (kurze Aufnahmen werden aufgefuellt: dann wie bisher ein Kanal)
-        val kanalDaten = mehrkanalDaten(settings, startSec, endSec, sr, audioSeg.samples.size)
+        val kanalDaten = mehrkanalDaten(quelle, settings, startSec, endSec, sr, audioSeg.samples.size)
         val lesenMs = PerformanceLog.msSeit(startNano)
 
         // Lautstaerke-Kurve und Filter; nur klonen wenn in-place Modifikation noetig
@@ -1025,12 +1150,12 @@ class ClassificationManager(
      * @return null, wenn aus (Einstellung, Mono-Datei, weniger als 2 brauchbare Kanaele) oder die
      *   Quelldatei nicht zur geladenen Zeitachse passt (andere Rate, aufgefuellte kurze Aufnahme)
      */
-    private fun mehrkanalDaten(settings: AppSettings, startSec: Float, endSec: Float, sr: Int, monoLaenge: Int): List<FloatArray>? {
-        if (!settings.mehrkanalAlle || audioData.kanaele() < 2) return null
-        val datei = audioData.audioFile() ?: return null
+    private fun mehrkanalDaten(quelle: ScanQuelle, settings: AppSettings, startSec: Float, endSec: Float, sr: Int, monoLaenge: Int): List<FloatArray>? {
+        if (!settings.mehrkanalAlle || quelle.kanaele < 2) return null
+        val datei = quelle.audioFile ?: return null
         return try {
             val (rate, kanaele) = ch.etasystems.amsel.core.audio.AudioDecoder.decodeRangeAlleKanaele(datei, startSec, endSec)
-            val gestoert = audioData.gestoerteKanaele()
+            val gestoert = quelle.gestoerteKanaele
             val genutzt = kanaele.indices.filter { (it + 1) !in gestoert }.map { kanaele[it] }
             val laenge = genutzt.firstOrNull()?.size ?: 0
             when {
@@ -1086,7 +1211,8 @@ class ClassificationManager(
      */
     private fun createAnnotationsFromResults(
         results: List<ClassifierResult>,
-        sliceCandidates: Map<Pair<Float, Float>, List<SpeciesCandidate>> = emptyMap()
+        sliceCandidates: Map<Pair<Float, Float>, List<SpeciesCandidate>> = emptyMap(),
+        dateiId: String = audioData.activeAudioFileId()
     ): Triple<List<Annotation>, Map<String, Int>, Map<String, Int>> {
         val speciesColorMap = mutableMapOf<String, Int>()
         var colorIdx = 0
@@ -1117,7 +1243,7 @@ class ClassificationManager(
                 highFreqHz = highHz,
                 colorIndex = color,
                 candidates = sliceCandidates[Pair(result.startTime, result.endTime)] ?: emptyList(),
-                audioFileId = audioData.activeAudioFileId()
+                audioFileId = dateiId
             )
             newAnnotations.add(ann)
         }
@@ -1131,13 +1257,14 @@ class ClassificationManager(
      */
     private fun applyRegionFilter(
         results: List<ClassifierResult>,
-        settings: AppSettings
+        settings: AppSettings,
+        aufnahmeBeginn: java.time.LocalDateTime?
     ): List<ClassifierResult> {
         val regionSetId = settings.activeRegionSet
         if (regionSetId == "all") return results
         // Saison der Liste: Kalenderdatum je Erkennung aus dem Beginn der Aufnahme (unbekannt = ganzjaehrig)
         val beginn = if (settings.saisonBeachten && RegionSetRegistry.getSet(regionSetId)?.saison?.isNotEmpty() == true)
-            audioData.aufnahmeBeginn() else null
+            aufnahmeBeginn else null
         return results.filter { result ->
             val sciName = result.scientificName.ifBlank {
                 result.species.substringBefore("_").trim()
@@ -1175,12 +1302,13 @@ class ClassificationManager(
      */
     private fun createAnnotationsFromResultsQuick(
         priorityResults: List<ClassifierResult>,
-        allResults: List<ClassifierResult>
+        allResults: List<ClassifierResult>,
+        quelle: ScanQuelle
     ): List<Annotation> {
         val candidateMap = buildCandidateMap(allResults)
         val settings = SettingsStore.load()
-        val filtered = applyRegionFilter(priorityResults, settings)
-        val (annotations, _, _) = createAnnotationsFromResults(filtered, candidateMap)
+        val filtered = applyRegionFilter(priorityResults, settings, quelle.aufnahmeBeginn)
+        val (annotations, _, _) = createAnnotationsFromResults(filtered, candidateMap, quelle.dateiId)
         return annotations
     }
 
@@ -1448,6 +1576,8 @@ class ClassificationManager(
     }
 
     fun reset() {
+        alleJob?.cancel()
+        alleJob = null
         backgroundScanJob?.cancel()
         backgroundScanJob = null
         _isBackgroundScanning.value = false
@@ -1463,6 +1593,7 @@ class ClassificationManager(
     }
 
     fun dispose() {
+        alleJob?.cancel()
         backgroundScanJob?.cancel()
         synchronized(klassifikatorSperre) { klassifikator?.let { schliessenWennFrei(it) }; klassifikator = null }
         referenceDownloader.dispose()

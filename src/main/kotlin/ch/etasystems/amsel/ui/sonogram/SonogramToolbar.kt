@@ -68,6 +68,9 @@ fun SonogramToolbar(
     playbackMode: PlaybackMode = PlaybackMode.MAIN,
     onToggleLoop: () -> Unit = {},
     onDetectEvents: () -> Unit = {},
+    /** "Alle geladenen Dateien scannen"; nur mit mehr als einer geladenen Datei */
+    onAlleScannen: () -> Unit = {},
+    geladeneDateien: Int = 0,
     onNormalize: () -> Unit = {},
     onImportCompare: () -> Unit = {},
     hasCompareFile: Boolean = false,
@@ -203,6 +206,10 @@ fun SonogramToolbar(
             // === Analyse ===
             Menue("Analyse") { zu ->
                 Eintrag("Scan (BirdNET)...", kurz = "F5", enabled = hasAudio, zu = zu, onClick = onDetectEvents)
+                Eintrag(
+                    "Alle geladenen Dateien scannen" + (if (geladeneDateien > 1) " ($geladeneDateien)..." else "..."),
+                    enabled = geladeneDateien > 1, zu = zu, onClick = onAlleScannen
+                )
                 Eintrag("Stapelverarbeitung...", haken = stapelOffen, zu = zu, onClick = onStapel)
                 Eintrag("Artenübersicht (viele Projekte)...", haken = artenOffen, zu = zu, onClick = onArten)
                 Eintrag("Artenlisten bearbeiten...", haken = listenOffen, zu = zu, onClick = onListen)

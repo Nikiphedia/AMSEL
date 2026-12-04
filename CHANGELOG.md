@@ -2,6 +2,17 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveröffentlicht]
+
+### Neu
+- Analyse > "Alle geladenen Dateien scannen": die geladenen Dateien nacheinander im Hintergrund scannen, mit Nachfrage (Modell, vorhandene Erkennungen ueber alle Dateien), Fortschritt "Datei 2/5" und Abbrechen. Die Oberflaeche bleibt frei
+- Klick in die Zeitachse unter dem Sonogramm spielt ab dieser Stelle (Hinweis beim Darueberfahren). Bisher liess sich die Wiedergabelinie nur mit Leertaste + Klick versetzen
+
+### Behoben
+- Es spielte immer die gleiche Stelle: nach einer Pause setzte die Leertaste die alte Stelle fort, auch nach einem Sprung zu einer anderen Erkennung; die rote Linie blieb ausserhalb der Ansicht. Jetzt beginnt die Wiedergabe neu in der Ansicht, wenn die Pause nicht darin liegt; Esc beendet auch eine pausierte Wiedergabe
+- "Abspielen" im Rechtsklick-Menue und "Ab hier abspielen" sprangen bei laufender Wiedergabe nur mit der Ansicht, der Ton lief an der alten Stelle weiter
+- Waehrend eines Scans liess sich keine andere Datei oeffnen (nur ein Hinweis in der Statuszeile). Der Scan haelt seine Datei jetzt beim Start fest; wechseln und anhoeren geht waehrenddessen
+
 ## [0.0.15] — 2026-12-04
 
 ### Behoben

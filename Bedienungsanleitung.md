@@ -183,9 +183,11 @@ Nach "Speichern" wird das Sonogramm neu berechnet.
 
 ## 6. Wiedergabe
 
-- **Abspielen/Pausieren**: Knopf "Abspielen" in der Leiste, Menue "Wiedergabe" oder Leertaste; **Stopp** mit Esc, **Schleife** mit L
-- Wenn eine **Annotation aktiv** ist, wird nur deren Zeitbereich abgespielt
+- **Abspielen/Pausieren**: Knopf "Abspielen" in der Leiste, Menue "Wiedergabe" oder Leertaste; **Stopp** mit Esc (auch bei Pause), **Schleife** mit L
+- Gespielt wird der sichtbare Ausschnitt. Wenn eine **Annotation aktiv** ist, wird nur deren Zeitbereich abgespielt
 - Die **rote Linie** zeigt die aktuelle Abspielposition
+- **Wiedergabelinie versetzen:** in die Zeitachse unter dem Sonogramm klicken (dort erscheint "Klick: ab hier abspielen"); die Wiedergabe laeuft ab dieser Stelle. Ebenso Leertaste gedrueckt halten und ins Sonogramm klicken, oder S + Pfeil fuer Spruenge
+- **Nach einem Sprung** zu einer anderen Erkennung (Liste, J/N, Karte, Artenuebersicht) oder Datei beginnt die Leertaste dort neu, auch wenn vorher pausiert war. Fortgesetzt wird nur, wenn die Pause im sichtbaren Ausschnitt liegt
 
 ---
 
@@ -290,6 +292,10 @@ Unter Einstellungen → "Erkennung" → "Stille Abschnitte ueberspringen" laesst
 **Standard-Vorfilter wie PIROL:** Einstellungen → "Erkennung", Vorgabe an. Vor dem Modell laeuft ein Hochpass 200 Hz (gegen Wind und Trittschall), danach wird jedes Fenster auf gleichen Pegel gebracht (Spitze 0.95; Perch behaelt seine eigene Normierung). Wirkt nur auf die Kopie fuer das Modell, nicht auf Anzeige, Wiedergabe oder Export. Gleich wie in PIROL, damit Erkennungen beider Programme vergleichbar sind.
 
 **Neues Fenster alle x Sekunden:** Einstellungen → "Erkennung". Vorgabe "Fensterlaenge": die Fenster (BirdNET 3 s, Perch 5 s) liegen aneinander. Mit 2 s, 1,5 s oder 1 s ueberlappen sie, wie bei Merlin und PIROL: ein Ruf an der Fenstergrenze liegt ganz in einem Fenster. Ueberlappende Treffer derselben Art und desselben Modells werden zu einer Erkennung ueber die ganze Spanne zusammengefasst, mit der hoechsten Konfidenz. Die Rechenzeit steigt mit Fenster durch Schritt (3 s mit 1 s Schritt: dreifach). Gilt fuer den ONNX-Scan, nicht fuer die Python-Bruecke.
+
+**Alle geladenen Dateien scannen:** Menue "Analyse" → "Alle geladenen Dateien scannen..." (ab zwei geladenen Dateien). Gleiche Nachfrage wie oben, die vorhandenen Erkennungen ueber alle Dateien gezaehlt. Die Dateien werden nacheinander im Hintergrund gerechnet; die Seitenleiste zeigt "Datei 2/5" mit Fortschritt und "Abbrechen". Waehrenddessen lassen sich Dateien wechseln, anhoeren und bearbeiten. Gleichzeitig rechnen waere nicht schneller: das Modell nutzt schon alle Prozessorkerne. Fuer viele Stunden Material bleibt die Stapelverarbeitung der bessere Weg (sie haelt nicht alles gleichzeitig im Speicher).
+
+**Datei wechseln waehrend eines Scans** geht: der Scan rechnet die Datei fertig, mit der er begonnen hat.
 
 **Nachfrage vor dem Scan:** AMSEL zeigt, welche Erkennungen schon vorhanden sind (je Herkunft), und fragt nach dem Modell. Ein Scan ersetzt nur offene Erkennungen desselben Modells in derselben Datei; importierte, bearbeitete und Erkennungen anderer Modelle bleiben.
 
@@ -555,8 +561,9 @@ Links stehen die Bereiche, rechts deren Einstellungen. Alles wird zusammen mit "
 | Taste | Funktion |
 |-------|----------|
 | F1 | Hilfe (diese Anleitung) |
-| Leertaste | Abspielen / Pausieren |
-| Escape | Wiedergabe stoppen, Auswahlmodus beenden |
+| Leertaste | Abspielen / Pausieren (nach einem Sprung: neu ab der Ansicht) |
+| Klick in die Zeitachse | Wiedergabe ab dieser Stelle |
+| Escape | Wiedergabe stoppen (auch pausierte), Markierung bzw. Auswahl aufheben |
 | L | Schleife ein/aus |
 | + / - | Hinein- / Herauszoomen |
 | Strg+0 | Ganze Aufnahme |

@@ -11,6 +11,7 @@ import java.util.Locale
  * @param abschnitt Nummer des laufenden Abschnitts (1-basiert), [abschnitte] Anzahl
  * @param startNano Beginn des Scans (System.nanoTime)
  * @param jetztNano Zeitpunkt dieses Stands
+ * @param dateiNr beim Scan aller geladenen Dateien: Nummer der laufenden Datei (1-basiert), [dateien] Anzahl; 0 = einzelne Datei
  */
 data class ScanFortschritt(
     val datei: String,
@@ -21,7 +22,9 @@ data class ScanFortschritt(
     val treffer: Int,
     val startNano: Long,
     val jetztNano: Long = startNano,
-    val nachbearbeitung: Boolean = false
+    val nachbearbeitung: Boolean = false,
+    val dateiNr: Int = 0,
+    val dateien: Int = 0
 ) {
     /** 0..1 */
     val anteil: Float get() = if (gesamtSek <= 0f) 0f else (erledigtSek / gesamtSek).coerceIn(0f, 1f)
@@ -40,8 +43,9 @@ data class ScanFortschritt(
         restSek?.let { append("  ·  noch etwa ${dauerText(it)}") }
     }
 
-    /** Zweite Zeile: "Abschnitt 12/30  ·  1234 Treffer" */
-    fun details(): String = (if (abschnitte > 1 && !nachbearbeitung) "Abschnitt $abschnitt/$abschnitte  ·  " else "") + "$treffer Treffer"
+    /** Zweite Zeile: "Datei 2/5  ·  Abschnitt 12/30  ·  1234 Treffer" (Datei nur beim Scan aller Dateien) */
+    fun details(): String = (if (dateien > 1) "Datei $dateiNr/$dateien  ·  " else "") +
+        (if (abschnitte > 1 && !nachbearbeitung) "Abschnitt $abschnitt/$abschnitte  ·  " else "") + "$treffer Treffer"
 
     /** Alles in einer Zeile: "37 %  ·  noch etwa 4 min  ·  Abschnitt 12/30  ·  1234 Treffer" */
     fun text(): String = "${kopf()}  ·  ${details()}"

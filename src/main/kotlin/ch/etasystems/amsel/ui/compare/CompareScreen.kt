@@ -146,6 +146,35 @@ fun CompareScreen(
             }
         }
     }
+    // Nachfrage vor dem Scan aller geladenen Dateien: dieselbe wie beim Scan einer Datei, ueber alle gezaehlt
+    var alleScanNachfrage by remember { mutableStateOf(false) }
+    if (alleScanNachfrage) {
+        val modelle = remember {
+            val registry = ch.etasystems.amsel.data.ModelRegistry()
+            registry.load().models.filter { registry.isModelAvailable(it.filename) }
+        }
+        val anzahl = viewModel.geladeneDateien()
+        if (modelle.isEmpty() || anzahl < 2) {
+            LaunchedEffect(Unit) {
+                alleScanNachfrage = false
+                if (modelle.isEmpty()) viewModel.analyseStarten()   // meldet, dass kein Modell da ist
+            }
+        } else {
+            ScanNachfrageDialog(
+                dateiName = "alle $anzahl geladenen Dateien (nacheinander, im Hintergrund)",
+                vorhanden = remember(uiState.annotations, uiState.activeAudioFileId) { viewModel.vorhandeneScansAlle() },
+                modelle = modelle,
+                aktivesModell = ch.etasystems.amsel.data.SettingsStore.load().activeModelFilename,
+                onScannen = { datei, aeltere ->
+                    alleScanNachfrage = false
+                    viewModel.alleDateienScannen(datei, aeltere)
+                },
+                onAbbrechen = { alleScanNachfrage = false },
+                leerText = "Die Dateien haben noch keine Erkennungen.",
+                vorhandenText = "Vorhandene Erkennungen (alle Dateien zusammen):"
+            )
+        }
+    }
     // Artenuebersicht ueber viele Projekte in eigenem Fenster (auch aus dem Stapel geoeffnet)
     var artenOffen by remember { mutableStateOf(false) }
     // Aus dem Stapel: diesen Ordner einlesen (die Zeit macht jede Anfrage neu, auch fuer denselben Ordner)
@@ -797,6 +826,8 @@ fun CompareScreen(
             // BirdNET-Scan wenn verfuegbar, sonst lokale Event-Erkennung (Entscheid im Manager,
             // die Pruefung blockiert sonst das Fenster)
             onDetectEvents = { scanNachfrage = true },
+            onAlleScannen = { alleScanNachfrage = true },
+            geladeneDateien = uiState.loadedAudioFiles.size,
             onNormalize = { viewModel.toggleNormalization() },
             onImportCompare = { showCompareDialog = true },
             hasCompareFile = uiState.compareFile != null,
@@ -1382,7 +1413,9 @@ fun CompareScreen(
                             onClickToSeek = { timeSec ->
                                 spaceClickUsed = true
                                 viewModel.seekToPositionAndPlay(timeSec)
-                            }
+                            },
+                            // Klick in die Zeitachse: Wiedergabe ab dort
+                            onZeitachseKlick = { timeSec -> viewModel.seekToPositionAndPlay(timeSec) }
                         )
 
                         // U2a: Erweitertes Kontextmenu bei Rechtsklick auf Annotation
@@ -1754,7 +1787,8 @@ private fun handleGlobalShortcut(
         // === Wiedergabe ===
         event.key == Key.Escape -> {
             when {
-                uiState.isPlaying -> { viewModel.stopPlayback(); true }
+                // Auch eine pausierte Wiedergabe: sonst setzte die Leertaste spaeter dort fort
+                uiState.isPlaying || uiState.isPaused -> { viewModel.stopPlayback(); true }
                 uiState.selectedAnnotationIds.isNotEmpty() -> { viewModel.clearMultiSelection(); true }
                 // Vorher clearSelection(): das loeschte nur die Bereichsauswahl, die Markierung blieb aktiv
                 uiState.activeAnnotationId != null -> { viewModel.markierungAufheben(); true }

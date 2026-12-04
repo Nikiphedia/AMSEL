@@ -30,6 +30,14 @@ class ScanFortschrittTest {
     }
 
     @Test
+    fun `beim Scan aller Dateien steht die Datei vorne`() {
+        val f = ScanFortschritt("b.wav", 100f, 50f, 2, 4, 9, 0, dateiNr = 2, dateien = 5)
+        assertEquals("Datei 2/5  ·  Abschnitt 2/4  ·  9 Treffer", f.details())
+        // eine einzelne Datei: keine Dateinummer
+        assertEquals("Abschnitt 2/4  ·  9 Treffer", f.copy(dateiNr = 1, dateien = 1).details())
+    }
+
+    @Test
     fun `Dauer in Worten`() {
         assertEquals("1 s", ScanFortschritt.dauerText(0.2))
         assertEquals("45 s", ScanFortschritt.dauerText(45.0))

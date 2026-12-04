@@ -322,7 +322,22 @@ class CompareViewModel {
             activeAudioFileId = { audioManager.state.value.activeFileId ?: "" },
             kanaele = { audioManager.state.value.activeFile?.kanaele ?: 1 },
             gestoerteKanaele = { audioManager.state.value.activeFile?.gestoerteKanaele ?: emptyList() },
-            aufnahmeBeginn = { audioManager.state.value.activeFileId?.let { aufnahmeBeginnJeDatei()[it] } }
+            aufnahmeBeginn = { audioManager.state.value.activeFileId?.let { aufnahmeBeginnJeDatei()[it] } },
+            scanQuelle = { id ->
+                audioManager.state.value.loadedFiles[id]?.let { f ->
+                    ScanQuelle(
+                        dateiId = f.fileId,
+                        audioFile = f.audioFile,
+                        audioSegment = f.audioSegment,
+                        pcmCache = f.pcmCache,
+                        dauerSek = f.durationSec,
+                        sliceManager = f.sliceManager,
+                        kanaele = f.kanaele,
+                        gestoerteKanaele = f.gestoerteKanaele,
+                        aufnahmeBeginn = aufnahmeBeginnJeDatei()[id]
+                    )
+                }
+            }
         ),
         annotationManager = annotationManager,
         xenoCantoApi = xenoCantoApi,
@@ -821,12 +836,8 @@ class CompareViewModel {
 
     /** Wechselt zur angegebenen Audio-Datei und berechnet Spektrogramm neu. */
     fun switchAudioFile(fileId: String, danach: (() -> Unit)? = null) {
-        // Der Scan liest je Abschnitt Audio und Datei-Id der aktiven Datei: ein Wechsel mitten im Scan
-        // las die restlichen Abschnitte aus der anderen Datei und legte alle Treffer dort an
-        if (fileId != audioManager.state.value.activeFile?.fileId && classificationManager.scanLaeuft()) {
-            _localState.update { it.copy(statusText = "Scan läuft: Datei erst nach dem Scan wechseln") }
-            return
-        }
+        // Wechsel auch waehrend eines Scans: der Scan haelt seine Datei beim Start fest (ScanQuelle).
+        // Vorher war der Wechsel dann gesperrt, Klicks auf andere Dateien schienen wirkungslos.
         val fileState = audioManager.switchActiveFile(fileId) ?: return
         playbackManager.stopPlayback()
         scope.launch {
@@ -1618,17 +1629,26 @@ class CompareViewModel {
 
     /** Startet Playback ab einer bestimmten Position (Space+Klick, AP-52). */
     fun seekToPositionAndPlay(positionSec: Float) {
-        // Zuerst stoppen falls laeuft, dann ab neuer Position starten
+        neuAbspielen(positionSec, _uiState.value.viewEndSec)
+    }
+
+    /**
+     * Wiedergabe von [startSec] bis [endSec], auch wenn gerade etwas spielt oder pausiert ist.
+     * Der Bereich wird ausdruecklich uebergeben: nach einem Zoom zieht die Ansicht im Zustand
+     * verzoegert nach, die alte Ansicht wuerde sonst gespielt.
+     */
+    private fun neuAbspielen(startSec: Float, endSec: Float) {
         playbackManager.stopPlayback()
         val state = _uiState.value
+        val ende = if (endSec > startSec + 0.05f) endSec else state.totalDurationSec
         playbackManager.togglePlayPause(
             audioSegment = state.audioSegment,
             pcmCache = state.pcmCache,
             audioFile = state.audioFile,
             filterConfig = state.filterConfig,
             maxFreqHz = spectrogramManager.maxFreqHz,
-            viewStartSec = positionSec,
-            viewEndSec = state.viewEndSec,
+            viewStartSec = startSec,
+            viewEndSec = ende,
             volumeEnvelope = state.volumeEnvelope,
             volumeEnvelopeActive = state.volumeEnvelopeActive,
             totalDurationSec = state.totalDurationSec
@@ -1926,7 +1946,9 @@ class CompareViewModel {
             // Nur uebernehmen, wo die Grenzen seit dem Scan unveraendert sind: eine inzwischen
             // verschobene Annotation hat ihre Messwerte schon aus den neuen Grenzen.
             val vorher = scanAnnotationen.associateBy { it.id }
-            val gueltig = _uiState.value.annotations.filter { a ->
+            // Alle Annotationen, nicht nur die der angezeigten Datei: beim Scan aller Dateien (oder nach
+            // einem Dateiwechsel) gehoeren die Scan-Annotationen meist nicht zur angezeigten Datei
+            val gueltig = annotationManager.state.value.annotations.filter { a ->
                 val v = vorher[a.id]
                 v != null && a.startTimeSec == v.startTimeSec && a.endTimeSec == v.endTimeSec &&
                     a.lowFreqHz == v.lowFreqHz && a.highFreqHz == v.highFreqHz
@@ -1978,6 +2000,12 @@ class CompareViewModel {
      * dann laeuft der volle Scan. Ersetzt werden nur offene Erkennungen desselben Modells.
      */
     fun scanMitModell(modellDatei: String, auchAeltereScans: Boolean) {
+        modellAktivieren(modellDatei)
+        classificationManager.fullScanBirdNet(auchAeltereScans)
+    }
+
+    /** [modellDatei] wird das aktive Modell (Einstellungen und models.json, wie im Modell-Dialog). */
+    private fun modellAktivieren(modellDatei: String) {
         val s = SettingsStore.load()
         if (s.activeModelFilename != modellDatei) {
             SettingsStore.save(s.copy(activeModelFilename = modellDatei))
@@ -1989,8 +2017,37 @@ class CompareViewModel {
                 logger.warn("Modellauswahl nicht in models.json gespeichert: {}", e.message)
             }
         }
-        classificationManager.fullScanBirdNet(auchAeltereScans)
     }
+
+    /** Anzahl geladener Audio-Dateien (fuer "Alle geladenen Dateien scannen") */
+    fun geladeneDateien(): Int = audioManager.state.value.loadedFiles.size
+
+    /** Vorhandene Erkennungen ueber alle geladenen Dateien, je Herkunft zusammengezaehlt (Nachfrage vor dem Scan aller Dateien) */
+    fun vorhandeneScansAlle(): List<ch.etasystems.amsel.core.classifier.ScanHerkunft.Vorhanden> {
+        val audio = audioManager.state.value
+        val aktiv = audio.activeFileId.orEmpty()
+        val alle = annotationManager.state.value.annotations
+        return audio.loadedFiles.keys
+            .flatMap { ch.etasystems.amsel.core.classifier.ScanHerkunft.vorhanden(alle, it, aktiv) }
+            .groupBy { it.bezeichnung to it.art }
+            .map { (_, liste) ->
+                liste.first().copy(
+                    anzahl = liste.sumOf { it.anzahl },
+                    bestaetigt = liste.sumOf { it.bestaetigt },
+                    abgelehnt = liste.sumOf { it.abgelehnt }
+                )
+            }
+    }
+
+    /**
+     * Alle geladenen Dateien nacheinander mit [modellDatei] scannen, im Hintergrund (Fortschritt in
+     * der Seitenleiste, Abbrechen dort). Dateien wechseln und anhoeren geht dabei weiter.
+     */
+    fun alleDateienScannen(modellDatei: String, auchAeltereScans: Boolean) {
+        modellAktivieren(modellDatei)
+        classificationManager.alleScannen(audioManager.state.value.loadedFiles.keys.toList(), auchAeltereScans)
+    }
+
     fun scanBirdNetRegion(annotationId: String) = classificationManager.scanBirdNetRegion(annotationId)
     fun detectEvents() = classificationManager.detectEvents()
     fun adoptCandidate(annotationId: String, candidate: ch.etasystems.amsel.core.annotation.SpeciesCandidate) =
@@ -2513,11 +2570,13 @@ class CompareViewModel {
 
     /** Wiedergabe ab einer bestimmten Position starten — zoomt hin und startet Play */
     fun playFromTime(timeSec: Float) {
-        // Viewport auf die Position zentrieren, dann Play
+        // Viewport auf die Position zentrieren, dann ab der Position spielen. Vorher lief eine
+        // schon laufende Wiedergabe an der alten Stelle weiter (nur die Ansicht sprang).
+        val s = _uiState.value
+        val range = s.viewEndSec - s.viewStartSec
         zoomToTime(timeSec)
-        if (!_uiState.value.isPlaying) {
-            togglePlayPause()
-        }
+        val ende = if (range > 0f) (timeSec + range / 2f).coerceAtMost(s.totalDurationSec) else s.totalDurationSec
+        neuAbspielen(timeSec, ende)
     }
 
     /** BirdNET-Scan fuer den aktuell sichtbaren Bereich */
@@ -2533,9 +2592,8 @@ class CompareViewModel {
     /** Zeitbereich einer Annotation abspielen — zoomt hin und startet Play */
     fun playRange(startSec: Float, endSec: Float) {
         spectrogramManager.zoomToRange(startSec, endSec)
-        if (!_uiState.value.isPlaying) {
-            togglePlayPause()
-        }
+        // Auch wenn schon etwas spielt: diesen Bereich (vorher sprang nur die Ansicht)
+        neuAbspielen(startSec, endSec)
     }
 
     /** Region als WAV exportieren */

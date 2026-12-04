@@ -179,10 +179,15 @@ class PlaybackManager(
         volumeEnvelopeActive: Boolean,
         totalDurationSec: Float
     ) {
-        // Pause/Resume: egal ob gross oder klein
+        // Pause/Resume: egal ob gross oder klein. Fortsetzen aber nur, wenn die Pause in der
+        // angezeigten Ansicht liegt: nach einem Sprung zu einer anderen Erkennung (Liste, J/N, Karte)
+        // spielte die Leertaste sonst die alte Stelle weiter, die rote Linie blieb ausserhalb
         if (audioPlayer.state.value == AudioPlayer.PlaybackState.PAUSED) {
-            audioPlayer.resume()
-            return
+            if (pauseInAnsicht(audioPlayer.positionSec.value, viewStartSec, viewEndSec)) {
+                audioPlayer.resume()
+                return
+            }
+            audioPlayer.stop()
         }
         if (audioPlayer.state.value == AudioPlayer.PlaybackState.PLAYING) {
             audioPlayer.pause()
@@ -491,3 +496,13 @@ class PlaybackManager(
         scope.cancel()
     }
 }
+
+/**
+ * Liegt die Pausenstelle [pos] in der Ansicht [start]..[end]? Dann setzt die Leertaste dort fort,
+ * sonst beginnt die Wiedergabe neu in der Ansicht. Etwas Spiel am Rand: die Linie steht beim
+ * Mitlaufen der Ansicht oft genau auf der Kante.
+ */
+internal fun pauseInAnsicht(pos: Float, start: Float, end: Float): Boolean =
+    pos >= start - PAUSE_RAND_SEK && pos <= end + PAUSE_RAND_SEK
+
+private const val PAUSE_RAND_SEK = 0.25f
