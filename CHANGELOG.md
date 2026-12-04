@@ -2,7 +2,7 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
-## [Unveroeffentlicht]
+## [0.0.15] — 2026-12-04
 
 ### Behoben
 - Escape hob die aktive Markierung nicht auf (es loeschte nur die Bereichsauswahl)

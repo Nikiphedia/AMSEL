@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "ch.etasystems.amsel"
-version = "0.0.14"
+version = "0.0.15"
 
 dependencies {
     // Compose Desktop

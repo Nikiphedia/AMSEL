@@ -2,7 +2,7 @@
 
 ## Sonogramm-Analyse und Artenerkennung
 
-Version 0.0.14
+Version 0.0.15
 
 ---
 
@@ -36,7 +36,7 @@ AMSEL (Another Mel Spectrogram Event Locator) ist eine Desktop-Anwendung zur aku
 - Internetverbindung fuer Xeno-Canto API (optional, fuer Online-Vergleich und Datenbank-Download)
 
 ### Installation
-1. Installer `AMSEL-0.0.14.msi` von https://github.com/Nikiphedia/AMSEL/releases/latest herunterladen.
+1. Installer `AMSEL-0.0.15.msi` von https://github.com/Nikiphedia/AMSEL/releases/latest herunterladen.
 2. Installer ausfuehren und den Anweisungen folgen. Das Programm wird unter `C:\Program Files\AMSEL` installiert und ein Startmenue-Eintrag erstellt.
 
 Der Installer ist nicht mit einem anerkannten Zertifikat signiert. Windows SmartScreen zeigt deshalb beim Start eine Warnung: "Weitere Informationen" und dann "Trotzdem ausfuehren" waehlen.
