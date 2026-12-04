@@ -2,7 +2,7 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
-## [Unveroeffentlicht]
+## [0.0.14] — 2026-12-04
 
 ### Neu
 - Menue "Hilfe" (F1): Bedienungsanleitung im Programm (offline, mit Kapiteln und Suche), Tastenkuerzel, Neuerungen der installierten Version, Anleitung online, "Über AMSEL" (Version, Lizenz, Speicherorte)
