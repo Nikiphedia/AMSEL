@@ -29,12 +29,8 @@ internal fun TabDatenbank(
     isRescanning: Boolean = false,
     rescanResult: String = "",
     onRescan: () -> Unit = {},
-    referenceMinQualityDownload: String = "B",
-    referenceMinQualityDisplay: String = "C",
-    onMinQualityDownloadChanged: (String) -> Unit = {},
-    onMinQualityDisplayChanged: (String) -> Unit = {},
+    /** Artenset (Bereich Erkennung): bestimmt die Arten zur Auswahl */
     activeRegionSet: String = "all",
-    onRegionSetChanged: (String) -> Unit = {},
     isDownloadingAudio: Boolean = false,
     audioDownloadCurrent: Int = 0,
     audioDownloadTotal: Int = 0,
@@ -45,7 +41,6 @@ internal fun TabDatenbank(
     onStartAudioBatchDownload: () -> Unit = {},
     onCancelAudioBatchDownload: () -> Unit = {},
 ) {
-    val qualityOrder = listOf("A", "B", "C", "D", "E")
     val categories = remember(activeRegionSet) { buildCategoriesFromRegistry(activeRegionSet) }
     val allSpecies = remember(categories) { categories.flatMap { it.species }.map { it.scientific }.toSet() }
     var selectedSpecies by remember(allSpecies) { mutableStateOf(allSpecies.toMutableSet()) }
@@ -54,7 +49,6 @@ internal fun TabDatenbank(
     var maxPerSpecies by remember { mutableStateOf(200f) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val regionSets = remember { RegionSetRegistry.loadSets() }
     val currentSet = remember(activeRegionSet) { RegionSetRegistry.getSet(activeRegionSet) }
 
     // === STATUS (kompakt, eine Zeile) ===
@@ -87,81 +81,6 @@ internal fun TabDatenbank(
 
     if (rescanResult.isNotBlank()) {
         Text(rescanResult, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    Spacer(Modifier.height(12.dp))
-
-    // === REGION & QUALITAET (Card) ===
-    SectionCard(title = "Region & Qualität") {
-        var regionSetExpanded by remember { mutableStateOf(false) }
-        ExposedDropdownMenuBox(
-            expanded = regionSetExpanded,
-            onExpandedChange = { regionSetExpanded = !regionSetExpanded }
-        ) {
-            OutlinedTextField(
-                value = currentSet?.nameDe ?: "Alle Arten",
-                onValueChange = {},
-                readOnly = true,
-                modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                label = { Text("Artenset") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = regionSetExpanded) },
-                textStyle = MaterialTheme.typography.bodyMedium,
-                singleLine = true
-            )
-            ExposedDropdownMenu(
-                expanded = regionSetExpanded,
-                onDismissRequest = { regionSetExpanded = false }
-            ) {
-                regionSets.forEach { set ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(set.nameDe, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    set.descriptionDe +
-                                        if (set.species.isNotEmpty()) " (${set.species.size} Arten)" else "",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                )
-                            }
-                        },
-                        onClick = {
-                            onRegionSetChanged(set.id)
-                            regionSetExpanded = false
-                        }
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Text("Qualität Download", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            qualityOrder.forEach { q ->
-                FilterChip(
-                    selected = q == referenceMinQualityDownload,
-                    onClick = { onMinQualityDownloadChanged(q) },
-                    label = { Text(q) }
-                )
-            }
-        }
-
-        Text("Qualität Anzeige", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            qualityOrder.forEach { q ->
-                FilterChip(
-                    selected = q == referenceMinQualityDisplay,
-                    onClick = { onMinQualityDisplayChanged(q) },
-                    label = { Text(q) }
-                )
-            }
-        }
-        Text(
-            "A = beste, E = schlechteste. Download filtert beim Herunterladen, Anzeige bei Referenzsuche.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-        )
     }
 
     Spacer(Modifier.height(12.dp))

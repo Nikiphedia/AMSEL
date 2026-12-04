@@ -146,6 +146,26 @@ class ClassificationManager(
     private val _scanDetectionCount = MutableStateFlow(0)
     val scanDetectionCount: StateFlow<Int> = _scanDetectionCount.asStateFlow()
 
+    /** Stand des laufenden Scans (Anteil, Abschnitt, Treffer, Restzeit); null = kein Scan */
+    private val _scanFortschritt = MutableStateFlow<ch.etasystems.amsel.core.classifier.ScanFortschritt?>(null)
+    val scanFortschritt: StateFlow<ch.etasystems.amsel.core.classifier.ScanFortschritt?> = _scanFortschritt.asStateFlow()
+
+    /**
+     * Ausgang des letzten Scans, fuer den Stapel: wie viele Erkennungen, oder warum es keine gibt.
+     * Vorher meldete ein gescheiterter Scan (kein Modell, Python fehlt, Fehler) nur in der Statuszeile;
+     * der Stapel schrieb "gescannt" und speicherte leere Projekte.
+     */
+    @Volatile
+    private var letzterAusgang: ScanAusgang? = null
+
+    /** Laufenden Scan abbrechen. Was schon gerechnet und angezeigt ist, bleibt. */
+    fun scanAbbrechen() {
+        val job = backgroundScanJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+        onStatusUpdate("Scan abgebrochen: bereits gefundene Erkennungen bleiben", "")
+    }
+
     /** Job des aktuellen Scans (fuer Abbruch bei Neustart) */
     private var backgroundScanJob: Job? = null
 
@@ -421,7 +441,9 @@ class ClassificationManager(
      */
     fun fullScanBirdNet(auchAeltereScans: Boolean) {
         ersetzeAeltereScans = auchAeltereScans
-        scanStarten(regionAnnotationId = null)
+        // Immer die ganze Datei: die Nachfrage zeigt "Scan: <Datei>". Vorher rechnete der Scan nur
+        // den Bereich der aktiven Markierung (nach einem Scan ist immer eine aktiv: 3 s statt 1 h).
+        scanStarten(regionAnnotationId = null, ganzeDatei = true)
     }
 
     /**
@@ -429,13 +451,17 @@ class ClassificationManager(
      * (auch die Hintergrund-Abschnitte und die Messwerte). Eine aktive Annotation wuerde den
      * Scan auf ihren Bereich beschraenken, darum wird die Auswahl vorher aufgehoben.
      */
-    suspend fun scanUndWarten(auchAeltereScans: Boolean) {
+    suspend fun scanUndWarten(auchAeltereScans: Boolean): ScanAusgang {
         annotationManager.aktiveAufheben()
         // Der Zustand der Oberflaeche zieht verzoegert nach; der Scan liest die aktive Annotation dort
         withTimeoutOrNull(2_000) { while (audioData.activeAnnotation() != null) delay(20) }
         ersetzeAeltereScans = auchAeltereScans
-        withContext(Dispatchers.IO) { scanBirdNetInternal(regionAnnotationId = null) }
+        letzterAusgang = null
+        withContext(Dispatchers.IO) { scanBirdNetInternal(regionAnnotationId = null, ganzeDatei = true) }
+        // Frueh gescheitert (kein Audio, kein Modell): kein eigener Job; nicht auf einen aelteren warten
+        letzterAusgang?.let { return it }
         backgroundScanJob?.join()
+        return letzterAusgang ?: ScanAusgang(0, "Scan nicht gestartet")
     }
 
     /** Gilt fuer den naechsten Scan: aeltere Scans ohne Modellangabe ersetzen (siehe [ScanHerkunft]). */
@@ -446,16 +472,16 @@ class ClassificationManager(
      * Startet den Scan, ohne den Aufrufer (Oberflaeche: F5, Kontextmenue) zu blockieren.
      * Ohne ONNX-Modell prueft [scanBirdNetInternal] Python; das gehoert in den Hintergrund.
      */
-    private fun scanStarten(regionAnnotationId: String?) {
+    private fun scanStarten(regionAnnotationId: String?, ganzeDatei: Boolean = false) {
         if (onnxClassifier.isAvailable()) {
-            scanBirdNetInternal(regionAnnotationId)
+            scanBirdNetInternal(regionAnnotationId, ganzeDatei)
             return
         }
         if (!analyseStartLaeuft.compareAndSet(false, true)) return
         onStatusUpdate("Prüfe BirdNET (Python)...", null)
         scope.launch {
             try {
-                scanBirdNetInternal(regionAnnotationId)
+                scanBirdNetInternal(regionAnnotationId, ganzeDatei)
             } finally {
                 analyseStartLaeuft.set(false)
             }
@@ -496,17 +522,25 @@ class ClassificationManager(
      */
     fun scanBirdNetRegion(annotationId: String) = scanStarten(regionAnnotationId = annotationId)
 
-    private fun scanBirdNetInternal(regionAnnotationId: String?) {
+    /**
+     * @param regionAnnotationId nur den Bereich dieser Markierung (Kontextmenue)
+     * @param ganzeDatei true = ganze Datei, auch wenn eine Markierung aktiv ist (Scan-Nachfrage, Stapel);
+     *   false = Bereich der aktiven Markierung, falls eine aktiv ist
+     */
+    private fun scanBirdNetInternal(regionAnnotationId: String?, ganzeDatei: Boolean = false) {
         val audioFile = audioData.audioFile()
         val segment = audioData.audioSegment()
         if (audioFile == null && segment == null) {
             onStatusUpdate("Kein Audio -- zuerst Datei importieren", null)
+            letzterAusgang = ScanAusgang(0, "kein Audio geladen")
             return
         }
 
         if (!onnxClassifier.isAvailable() && !BirdNetBridge.isAvailable()) {
             logger.debug("[FullScan] Kein Classifier verfuegbar (weder ONNX noch Python-Bridge)")
-            onStatusUpdate("BirdNET nicht verfügbar — ONNX-Modell in ~/Documents/AMSEL/models/ ablegen oder Python + birdnetlib installieren", null)
+            val grund = onnxClassifier.pruefen() ?: "Modell nicht verfügbar"
+            onStatusUpdate("BirdNET nicht verfügbar ($grund) — ONNX-Modell mit Labels in den Modellordner legen oder Python + birdnetlib installieren", null)
+            letzterAusgang = ScanAusgang(0, "Modell nicht verfügbar: $grund", modellFehlt = true)
             return
         }
 
@@ -533,7 +567,7 @@ class ClassificationManager(
             }
             annotationManager.selectAnnotation(regionAnnotationId)
         } else {
-            val activeAnn = audioData.activeAnnotation()
+            val activeAnn = if (ganzeDatei) null else audioData.activeAnnotation()
             scanStart = activeAnn?.startTimeSec
             scanEnd = activeAnn?.endTimeSec
         }
@@ -557,6 +591,12 @@ class ClassificationManager(
 
         backgroundScanJob = scope.launch {
             val scanStartNano = System.nanoTime()
+            // Ein neuer Scan oder reset() ersetzt backgroundScanJob: danach schreibt dieser (alte) Job
+            // weder Fortschritt noch Ausgang noch "Oberflaeche frei" (sonst landete das im neuen Scan)
+            val eigenerJob = coroutineContext[Job]
+            fun aktuell() = backgroundScanJob === eigenerJob
+            fun ausgang(a: ScanAusgang) { if (aktuell()) letzterAusgang = a }
+            var ergebnisUebernommen = false
             PerformanceLog.eintrag(
                 "Scan beginnt: ${audioFile?.name}, ${PerformanceLog.f1(totalDurationSec.toDouble())} s, " +
                     "Slices ${sm?.sliceCount ?: 1}, Bereich ${if (scanStart != null) "$scanStart-$scanEnd s" else "ganze Datei"}, " +
@@ -564,6 +604,22 @@ class ClassificationManager(
             )
             onProcessingChanged(true)
             onStatusUpdate("BirdNET analysiert...", null)
+            // Fortschritt: ueber Abschnitte, sonst der gewaehlte Bereich in einem Stueck
+            val abschnittsScan = sm != null && !sm.isSingleSlice && scanStart == null
+            _scanFortschritt.value = ch.etasystems.amsel.core.classifier.ScanFortschritt(
+                datei = audioFile?.name.orEmpty(),
+                gesamtSek = if (abschnittsScan) sm!!.slices.sumOf { (it.endSec - it.startSec).toDouble() }.toFloat()
+                    else (scanEnd ?: totalDurationSec) - (scanStart ?: 0f),
+                erledigtSek = 0f,
+                abschnitt = 1,
+                abschnitte = if (abschnittsScan) sm!!.slices.size else 1,
+                treffer = 0,
+                startNano = scanStartNano
+            )
+            fun fortschritt(aendern: (ch.etasystems.amsel.core.classifier.ScanFortschritt) -> ch.etasystems.amsel.core.classifier.ScanFortschritt) {
+                // Nur den eigenen Stand aendern, in einem Schritt (ein neuer Scan kann ihn gerade ersetzen)
+                _scanFortschritt.update { f -> if (f != null && f.startNano == scanStartNano) aendern(f).copy(jetztNano = System.nanoTime()) else f }
+            }
 
             try {
                 val settings = SettingsStore.load()
@@ -600,8 +656,10 @@ class ClassificationManager(
                         settings, useFiltered, filterConfig,
                         prioritySlice.startSec, prioritySlice.endSec
                     )
+                    ensureActive()
                     allResults.addAll(priorityResults)
                     _scanDetectionCount.value = priorityResults.size
+                    fortschritt { it.copy(erledigtSek = prioritySlice.endSec - prioritySlice.startSec, treffer = allResults.size) }
 
                     // Phase 1: Sofort Ergebnisse anzeigen + UI freigeben
                     if (priorityResults.isNotEmpty()) {
@@ -638,6 +696,9 @@ class ClassificationManager(
 
                     // Phase 2: Restliche Slices im Hintergrund
                     val remainingSlices = sm.slices.filterIndexed { idx, _ -> idx != priorityIndex }
+                    // Zwischenstand in der Liste nicht nach jedem Abschnitt: bei vielen Stunden Audio baut
+                    // das jedes Mal alle Erkennungen neu auf und die Oberflaeche wird zaeh
+                    var letzterZwischenstand = System.nanoTime()
                     for ((i, slice) in remainingSlices.withIndex()) {
                         // Coroutine-Cancellation pruefen
                         ensureActive()
@@ -647,6 +708,7 @@ class ClassificationManager(
                             null
                         )
                         logger.debug("[FullScan] Phase 2: Slice {}: {}-{}s", slice.index, slice.startSec, slice.endSec)
+                        fortschritt { it.copy(abschnitt = i + 2) }
 
                         val sliceResults = analyzeAudioRange(
                             settings, useFiltered, filterConfig,
@@ -654,9 +716,12 @@ class ClassificationManager(
                         )
                         allResults.addAll(sliceResults)
                         _scanDetectionCount.value = allResults.size
+                        fortschritt { it.copy(erledigtSek = it.erledigtSek + (slice.endSec - slice.startSec), treffer = allResults.size) }
 
-                        // Progressive Merge: Nach jedem Slice Annotations aktualisieren
-                        if (sliceResults.isNotEmpty()) {
+                        // Zwischenstand: Annotationen aktualisieren, hoechstens alle ZWISCHENSTAND_NS
+                        val letzter = i == remainingSlices.size - 1
+                        if (sliceResults.isNotEmpty() && !letzter && System.nanoTime() - letzterZwischenstand >= ZWISCHENSTAND_NS) {
+                            letzterZwischenstand = System.nanoTime()
                             val dedupSoFar = deduplicateOverlapDetections(allResults, sm.overlapSec)
                             val filteredSoFar = applyRegionFilter(dedupSoFar, settings)
                             val candidateMap = buildCandidateMap(dedupSoFar)
@@ -690,16 +755,20 @@ class ClassificationManager(
                         settings, useFiltered, filterConfig,
                         rangeStart, rangeEnd
                     )
+                    ensureActive()
                     allResults.addAll(results)
                 }
 
+                ensureActive()
                 logger.debug("[FullScan] Gesamt: {} Detektionen", allResults.size)
+                fortschritt { it.copy(erledigtSek = it.gesamtSek, treffer = allResults.size, nachbearbeitung = true) }
                 val gerechnetMs = PerformanceLog.msSeit(scanStartNano)
                 PerformanceLog.eintrag("Scan: alle Abschnitte gerechnet nach ${PerformanceLog.f1(gerechnetMs)} ms, ${allResults.size} Treffer")
 
                 if (allResults.isEmpty()) {
                     onProcessingChanged(false)
                     onStatusUpdate("BirdNET: Keine Arten erkannt — min. Konfidenz: ${settings.birdnetMinConf}", "")
+                    ausgang(ScanAusgang(0, null, hinweis = "keine Arten über der Mindest-Konfidenz"))
                     return@launch
                 }
 
@@ -715,6 +784,7 @@ class ClassificationManager(
                         "BirdNET: ${allResults.size} Detektionen, aber keine im aktiven Artenset — Filter prüfen?",
                         ""
                     )
+                    ausgang(ScanAusgang(0, null, hinweis = "${allResults.size} Treffer, aber keiner im Artenset"))
                     return@launch
                 }
 
@@ -724,6 +794,7 @@ class ClassificationManager(
                 // Ergebnisse zu Annotationen konvertieren (nur gefilterte Arten)
                 val (alleNeuen, speciesColorMap, speciesCounts) = createAnnotationsFromResults(filteredResults, sliceCandidatesMap)
                 val newAnnotations = ohneDoppelte(alleNeuen)
+                ausgang(ScanAusgang(newAnnotations.size, null))
 
                 onAuditEntry(
                     "BirdNET Scan",
@@ -745,6 +816,7 @@ class ClassificationManager(
                     activeId = newAnnotations.firstOrNull()?.id,
                     spectrogramData = audioData.messwertDaten()
                 )
+                ergebnisUebernommen = true
                 onProcessingChanged(false)
                 onStatusUpdate(
                     "BirdNET: ${newAnnotations.size} Detektionen, " +
@@ -785,13 +857,24 @@ class ClassificationManager(
                 // einen Teil der Aufnahme ab, die uebrigen Annotationen haetten keine Messwerte.
                 audioData.messwerteNachScan(newAnnotations)
             } catch (e: CancellationException) {
-                logger.debug("[FullScan] Scan abgebrochen (neuer Scan gestartet)")
-                _isBackgroundScanning.value = false
+                logger.debug("[FullScan] Scan abgebrochen")
+                // Abgeloest durch einen neuen Scan oder reset(): dessen Zustand nicht anfassen
+                if (aktuell()) {
+                    _isBackgroundScanning.value = false
+                    onProcessingChanged(false)
+                    if (!ergebnisUebernommen) letzterAusgang = ScanAusgang(0, "abgebrochen")
+                }
             } catch (e: Exception) {
                 logger.debug("[FullScan] EXCEPTION", e)
-                _isBackgroundScanning.value = false
-                onProcessingChanged(false)
-                onStatusUpdate("BirdNET Fehler: ${e.message}", "")
+                if (aktuell()) {
+                    _isBackgroundScanning.value = false
+                    onProcessingChanged(false)
+                    onStatusUpdate("BirdNET Fehler: ${e.message}", "")
+                }
+                ausgang(ScanAusgang(0, "Fehler: ${e.message ?: e.javaClass.simpleName}"))
+            } finally {
+                // Nur den eigenen Stand loeschen (ein neuer Scan hat schon seinen angelegt)
+                if (_scanFortschritt.value?.startNano == scanStartNano) _scanFortschritt.value = null
             }
         }
     }
@@ -1369,6 +1452,7 @@ class ClassificationManager(
         backgroundScanJob = null
         _isBackgroundScanning.value = false
         _scanDetectionCount.value = 0
+        _scanFortschritt.value = null
         _state.update { State() }
         // hasApiKey aus Settings wiederherstellen
         val settings = SettingsStore.load()
@@ -1386,6 +1470,20 @@ class ClassificationManager(
         xenoCantoApi.close()
     }
 }
+
+/**
+ * Ausgang eines Scans: [erkennungen] angelegt; [fehler] = gescheitert (dann ohne Ergebnis),
+ * [modellFehlt] = kein Modell rechnet (jede weitere Datei scheitert gleich), [hinweis] = gelaufen, aber leer.
+ */
+data class ScanAusgang(
+    val erkennungen: Int,
+    val fehler: String?,
+    val modellFehlt: Boolean = false,
+    val hinweis: String? = null
+)
+
+/** Zwischenstand der Erkennungen waehrend des Scans hoechstens so oft (Nanosekunden). */
+private const val ZWISCHENSTAND_NS = 4_000_000_000L
 
 /** Fensterlaenge, mit der der Scan Modelle ohne festen Eingang aufruft (Vorgabe von AudioClassifier.classify). */
 private const val STANDARD_FENSTER_SEK = 3.0f

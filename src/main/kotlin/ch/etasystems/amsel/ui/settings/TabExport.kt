@@ -92,7 +92,7 @@ internal fun TabExport(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = freqMinKHz,
-                onValueChange = { onFreqMinChanged(it.filter { c -> c.isDigit() || c == '.' }) },
+                onValueChange = { onFreqMinChanged(nurZahl(it)) },
                 label = { Text("Min") },
                 suffix = { Text("kHz") },
                 singleLine = true,
@@ -100,7 +100,7 @@ internal fun TabExport(
             )
             OutlinedTextField(
                 value = freqMaxKHz,
-                onValueChange = { onFreqMaxChanged(it.filter { c -> c.isDigit() || c == '.' }) },
+                onValueChange = { onFreqMaxChanged(nurZahl(it)) },
                 label = { Text("Max") },
                 suffix = { Text("kHz") },
                 singleLine = true,
@@ -108,7 +108,7 @@ internal fun TabExport(
             )
             OutlinedTextField(
                 value = freqStepKHz,
-                onValueChange = { onFreqStepChanged(it.filter { c -> c.isDigit() || c == '.' }) },
+                onValueChange = { onFreqStepChanged(nurZahl(it)) },
                 label = { Text("Schritt") },
                 suffix = { Text("kHz") },
                 singleLine = true,
@@ -129,11 +129,11 @@ internal fun TabExport(
             OutlinedTextField(
                 value = secPerCm,
                 onValueChange = { newVal ->
-                    val filtered = newVal.filter { c -> c.isDigit() || c == '.' }
+                    val filtered = nurZahl(newVal)
                     onSecPerCmChanged(filtered)
-                    val spcVal = filtered.toFloatOrNull()
+                    val spcVal = leseZahl(filtered)
                     if (spcVal != null && spcVal > 0f) {
-                        onCmPerHalfSecChanged("%.2f".format(0.5f / spcVal))
+                        onCmPerHalfSecChanged(zahlText(0.5f / spcVal, 2))
                     }
                 },
                 label = { Text("sec/cm") },
@@ -143,11 +143,11 @@ internal fun TabExport(
             OutlinedTextField(
                 value = cmPerHalfSec,
                 onValueChange = { newVal ->
-                    val filtered = newVal.filter { c -> c.isDigit() || c == '.' }
+                    val filtered = nurZahl(newVal)
                     onCmPerHalfSecChanged(filtered)
-                    val cphVal = filtered.toFloatOrNull()
+                    val cphVal = leseZahl(filtered)
                     if (cphVal != null && cphVal > 0f) {
-                        onSecPerCmChanged("%.3f".format(0.5f / cphVal))
+                        onSecPerCmChanged(zahlText(0.5f / cphVal, 3))
                     }
                 },
                 label = { Text("cm/0.5s") },
@@ -156,18 +156,18 @@ internal fun TabExport(
             )
             OutlinedTextField(
                 value = rowLengthCm,
-                onValueChange = { onRowLengthChanged(it.filter { c -> c.isDigit() || c == '.' }) },
+                onValueChange = { onRowLengthChanged(nurZahl(it)) },
                 label = { Text("Zeile") },
                 suffix = { Text("cm") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
         }
-        val spc = secPerCm.toFloatOrNull() ?: 1.818f
-        val rl = rowLengthCm.toFloatOrNull() ?: 19.25f
+        val spc = leseZahl(secPerCm) ?: 1.818f
+        val rl = leseZahl(rowLengthCm) ?: 19.25f
         val cph = if (spc > 0f) 0.5f / spc else 0f
         Text(
-            "= %.1f sec pro Zeile, %.1f mm/sec, %.2f cm pro 0.5s Tick".format(rl * spc, 10f / spc, cph),
+            String.format(java.util.Locale.US, "= %.1f sec pro Zeile, %.1f mm/sec, %.2f cm pro 0.5s Tick", rl * spc, 10f / spc, cph),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         )
@@ -179,7 +179,7 @@ internal fun TabExport(
     SectionCard(title = "Darstellung") {
         OutlinedTextField(
             value = maxFreqKHz,
-            onValueChange = { onMaxFreqChanged(it.filter { c -> c.isDigit() || c == '.' }) },
+            onValueChange = { onMaxFreqChanged(nurZahl(it)) },
             label = { Text("Max. Darstellungsfrequenz") },
             suffix = { Text("kHz") },
             singleLine = true,

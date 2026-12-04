@@ -91,7 +91,12 @@ private fun gruppenSchluessel(art: ArtZeile, g: ArtGruppe) = "${art.schluessel}|
  * Hauptfenster (Leertaste spielt ab). Am Schluss CSV und Karte der bestaetigten Arten.
  */
 @Composable
-fun ArtenFenster(viewModel: CompareViewModel, onSchliessen: () -> Unit) {
+fun ArtenFenster(
+    viewModel: CompareViewModel,
+    onSchliessen: () -> Unit,
+    /** Diesen Ordner einlesen (aus dem Stapel: dessen Ordner); jede neue Anfrage liest neu */
+    startAnfrage: Pair<File, Long>? = null
+) {
     Window(
         onCloseRequest = onSchliessen,
         title = "AMSEL — Artenübersicht",
@@ -104,14 +109,14 @@ fun ArtenFenster(viewModel: CompareViewModel, onSchliessen: () -> Unit) {
     ) {
         AmselTheme {
             Surface(modifier = Modifier.fillMaxSize()) {
-                ArtenInhalt(viewModel)
+                ArtenInhalt(viewModel, startAnfrage)
             }
         }
     }
 }
 
 @Composable
-private fun ArtenInhalt(viewModel: CompareViewModel) {
+private fun ArtenInhalt(viewModel: CompareViewModel, startAnfrage: Pair<File, Long>?) {
     val scope = rememberCoroutineScope()
     val einstellungen = remember { SettingsStore.load() }
     val sprache = when (einstellungen.speciesLanguage) {
@@ -204,6 +209,8 @@ private fun ArtenInhalt(viewModel: CompareViewModel) {
 
     // Gefilterte Sicht: erst Konfidenz und Haeufigkeit (zaehlt alle Erkennungen der Art), dann Status, Geraet, Suche
     val nachWerten = remember(arten, uFilter) { uFilter.anwenden(arten) }
+    // Aus dem Stapel geoeffnet: dessen Ordner gleich einlesen
+    LaunchedEffect(startAnfrage) { startAnfrage?.let { einlesen(it.first) } }
     // Anderer Filter oder andere Sortierung: an den Anfang (sonst haelt die Liste die bisher oberste Zeile fest)
     LaunchedEffect(uFilter, filter, geraetFilter, suche) { liste.scrollToItem(0) }
     val sichtbar = nachWerten.mapNotNull { art ->

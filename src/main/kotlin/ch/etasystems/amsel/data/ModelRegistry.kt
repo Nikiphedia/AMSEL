@@ -219,11 +219,8 @@ class ModelRegistry(
         }
 
         // Labels-Datei suchen (gleicher Name mit .csv)
-        val labelsFile = listOf(
-            File(modelsDir, "${onnxFile.nameWithoutExtension}_labels.csv"),
-            File(modelsDir, "birdnet_v3_labels.csv"),
-            File(modelsDir, "BirdNET+_V3.0-preview3_Global_11K_Labels.csv")
-        ).firstOrNull { it.exists() }
+        val labelsFile = File(modelsDir, "${onnxFile.nameWithoutExtension}_labels.csv").takeIf { it.exists() }
+            ?: ch.etasystems.amsel.core.classifier.OnnxBirdNetV3.findLabels(modelsDir)
 
         val labelsCount = labelsFile?.let { countCsvLines(it) }
 

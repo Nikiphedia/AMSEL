@@ -145,20 +145,41 @@ fun CompareScreen(
             }
         }
     }
+    // Artenuebersicht ueber viele Projekte in eigenem Fenster (auch aus dem Stapel geoeffnet)
+    var artenOffen by remember { mutableStateOf(false) }
+    // Aus dem Stapel: diesen Ordner einlesen (die Zeit macht jede Anfrage neu, auch fuer denselben Ordner)
+    var artenAnfrage by remember { mutableStateOf<Pair<File, Long>?>(null) }
     // Stapelverarbeitung in eigenem Fenster
     var stapelOffen by remember { mutableStateOf(false) }
+    // Aus dem Vorschlag beim Laden: der Stapel beginnt mit diesen Aufnahmen
+    var stapelStart by remember { mutableStateOf<ch.etasystems.amsel.core.importer.StapelVorschlag.Befund?>(null) }
     if (stapelOffen) {
-        ch.etasystems.amsel.ui.stapel.StapelFenster(viewModel = viewModel, onSchliessen = { stapelOffen = false })
+        // Kein key(): ein neuer Vorschlag darf ein offenes Stapelfenster (und einen laufenden Stapel) nicht neu bauen
+        ch.etasystems.amsel.ui.stapel.StapelFenster(
+            viewModel = viewModel,
+            start = stapelStart,
+            onSchliessen = { stapelOffen = false; stapelStart = null },
+            onArtenuebersicht = { o -> artenAnfrage = o?.let { it to System.nanoTime() }; artenOffen = true }
+        )
     }
-    // Artenuebersicht ueber viele Projekte in eigenem Fenster
-    var artenOffen by remember { mutableStateOf(false) }
     if (artenOffen) {
-        ch.etasystems.amsel.ui.uebersicht.ArtenFenster(viewModel = viewModel, onSchliessen = { artenOffen = false })
+        ch.etasystems.amsel.ui.uebersicht.ArtenFenster(
+            viewModel = viewModel, startAnfrage = artenAnfrage,
+            onSchliessen = { artenOffen = false; artenAnfrage = null }
+        )
     }
     // Signal-Fenster (Reiter "Signal")
     var signalOffen by remember { mutableStateOf(false) }
     // Listeneditor (Artenlisten, Abgleich gegen Aufnahme) in eigenem Fenster
     var listenOffen by remember { mutableStateOf(false) }
+    // Hilfe (Bedienungsanleitung, Tasten, Neuerungen) in eigenem Fenster, "Ueber AMSEL" als Dialog
+    var hilfeSeite by remember { mutableStateOf<ch.etasystems.amsel.ui.hilfe.HilfeSeite?>(null) }
+    var ueberOffen by remember { mutableStateOf(false) }
+    hilfeSeite?.let { s ->
+        // key: andere Seite aus dem Menue = Fenster neu mit dieser Seite
+        key(s) { ch.etasystems.amsel.ui.hilfe.HilfeFenster(start = s, onSchliessen = { hilfeSeite = null }) }
+    }
+    if (ueberOffen) ch.etasystems.amsel.ui.hilfe.UeberDialog(onSchliessen = { ueberOffen = false })
     if (listenOffen) {
         ch.etasystems.amsel.ui.artenliste.ListenEditorFenster(viewModel = viewModel, onSchliessen = { listenOffen = false })
     }
@@ -292,10 +313,38 @@ fun CompareScreen(
 
     // PIROL-Session mit Rescan-Varianten: erst die Tabelle waehlen lassen
     var tabellenWahl by remember { mutableStateOf<ch.etasystems.amsel.core.importer.ImportPlan?>(null) }
+
+    // Viele oder lange Aufnahmen auf einmal: Stapelverarbeitung vorschlagen (sonst wird das Hauptfenster zaeh)
+    var stapelVorschlag by remember { mutableStateOf<Pair<ch.etasystems.amsel.core.importer.StapelVorschlag.Befund, () -> Unit>?>(null) }
+    fun mitStapelPruefung(aufnahmen: List<File>, laden: () -> Unit) {
+        if (aufnahmen.size < 2) { laden(); return }
+        dialogScope.launch {
+            // Dateikoepfe lesen: im Hintergrund
+            val befund = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ch.etasystems.amsel.core.importer.StapelVorschlag.pruefe(aufnahmen)
+            }
+            if (befund == null) laden() else stapelVorschlag = befund to laden
+        }
+    }
+    stapelVorschlag?.let { (befund, laden) ->
+        ch.etasystems.amsel.ui.stapel.StapelVorschlagDialog(
+            befund = befund,
+            onStapel = {
+                stapelVorschlag = null
+                stapelStart = befund
+                stapelOffen = true
+            },
+            onTrotzdem = { stapelVorschlag = null; laden() },
+            onAbbrechen = { stapelVorschlag = null }
+        )
+    }
+
     fun importiereMitWahl(plan: ch.etasystems.amsel.core.importer.ImportPlan) {
         // Ist die Wahl fuer einen anderen Import noch offen, nicht ueberschreiben
         if (tabellenWahl != null) { viewModel.meldeStatus("Zuerst die Tabelle der offenen PIROL-Session wählen"); return }
-        if (plan.varianten.size > 1) tabellenWahl = plan else viewModel.importiere(plan)
+        mitStapelPruefung(ch.etasystems.amsel.core.importer.StapelVorschlag.aufnahmenIn(plan)) {
+            if (plan.varianten.size > 1) tabellenWahl = plan else viewModel.importiere(plan)
+        }
     }
     tabellenWahl?.let { plan ->
         TabellenWahlDialog(
@@ -309,7 +358,8 @@ fun CompareScreen(
     DragDropHandler(
         awtWindow = awtWindow,
         onImportAudioFiles = { files ->
-            if (files.size == 1) viewModel.importAudio(files.first()) else viewModel.importMultipleAudioFiles(files)
+            if (files.size == 1) viewModel.importAudio(files.first())
+            else mitStapelPruefung(files) { viewModel.importMultipleAudioFiles(files) }
         },
         onImportCompare = viewModel::importCompareFile,
         onImportImage = viewModel::importSonogramImage,
@@ -498,6 +548,7 @@ fun CompareScreen(
     }
 
     val isBusy = uiState.isProcessing || uiState.isComputingZoom
+    val scanFortschritt by viewModel.scanFortschritt.collectAsState()
 
     // Gehaltene Modifier-Taste fuer Navigation (S = 5s Sprung)
     // Kein mutableStateOf — Recomposition waere zu langsam zwischen S-KeyDown und Arrow-KeyDown
@@ -670,7 +721,8 @@ fun CompareScreen(
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 // Im Textfeld bleibt nur Strg+S (Speichern) global; Strg+Z/Strg+A gehoeren dem Feld
                 if (ch.etasystems.amsel.ui.layout.TextEingabeFokus.tipptGerade && !(event.isCtrlPressed && event.key == Key.S)) return@onKeyEvent false
-                handleGlobalShortcut(event, viewModel, uiState, onScan = { scanNachfrage = true })
+                handleGlobalShortcut(event, viewModel, uiState, onScan = { scanNachfrage = true },
+                    onHilfe = { hilfeSeite = ch.etasystems.amsel.ui.hilfe.HilfeSeite.ANLEITUNG })
             }
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -816,6 +868,8 @@ fun CompareScreen(
             artenOffen = artenOffen,
             onListen = { listenOffen = true },
             listenOffen = listenOffen,
+            onHilfe = { hilfeSeite = it },
+            onUeber = { ueberOffen = true },
             signalOffen = signalOffen,
             // AP-89: Raven-Import
             onImportRaven = {
@@ -1168,22 +1222,17 @@ fun CompareScreen(
                                 softWrap = true
                             )
                         }
-                        // Live-Scan Indikator: dezenter Spinner + Event-Zaehler
-                        if (uiState.isBackgroundScanning) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(12.dp),
-                                    strokeWidth = 1.5.dp
-                                )
-                                Text(
-                                    "Scan: ${uiState.scanDetectionCount} Events",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                        // Laufender Scan: Balken, Anteil, Restzeit, Abbrechen
+                        val f = scanFortschritt
+                        if (f != null) {
+                            ScanFortschrittAnzeige(f, Modifier.fillMaxWidth().padding(top = 4.dp), mitDatei = true,
+                                onAbbrechen = viewModel::scanAbbrechen)
+                        } else if (uiState.isBackgroundScanning) {
+                            Text(
+                                "Scan: ${uiState.scanDetectionCount} Events",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
@@ -1661,16 +1710,21 @@ fun CompareScreen(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
                 tonalElevation = 8.dp
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    Text(
-                        uiState.statusText.ifEmpty { "Berechne..." },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        Text(
+                            uiState.statusText.ifEmpty { "Berechne..." },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    // Scan: Anteil, Restzeit und Abbrechen auch waehrend des ersten (blockierenden) Abschnitts
+                    scanFortschritt?.let { f ->
+                        ScanFortschrittAnzeige(f, Modifier.width(420.dp), onAbbrechen = viewModel::scanAbbrechen)
+                    }
                 }
             }
         }
@@ -1687,7 +1741,8 @@ private fun handleGlobalShortcut(
     event: KeyEvent,
     viewModel: CompareViewModel,
     uiState: CompareUiState,
-    onScan: () -> Unit
+    onScan: () -> Unit,
+    onHilfe: () -> Unit = {}
 ): Boolean {
     val ctrl = event.isCtrlPressed
     return when {
@@ -1742,6 +1797,7 @@ private fun handleGlobalShortcut(
         // === Analyse ===
         // Scan fragt zuerst nach (vorhandene Erkennungen, Modell)
         event.key == Key.F5 -> { onScan(); true }
+        event.key == Key.F1 -> { onHilfe(); true }
         event.key == Key.F2 -> {
             val annId = uiState.activeAnnotationId
             if (annId != null) { viewModel.startEditingLabel(annId); true } else false

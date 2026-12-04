@@ -89,7 +89,8 @@ class OnnxBirdNetV3(
             val labels = when {
                 adapter.profil != null -> File(ordner, adapter.profil.labels.datei).absolutePath
                 eigeneLabels.exists() || adapter !== ModellAdapterTabelle.BIRDNET_V3 -> eigeneLabels.absolutePath
-                else -> null  // BirdNET: bekannte Label-Dateien suchen
+                // BirdNET: bekannte Label-Dateien im selben Ordner suchen
+                else -> (findLabels(ordner) ?: File(ordner, "birdnet_v3_labels.csv")).absolutePath
             }
             return OnnxBirdNetV3(datei.absolutePath, labels, adapter, inferenzWunsch)
         }
@@ -121,14 +122,25 @@ class OnnxBirdNetV3(
             return try { klassifikator.pruefen() } finally { klassifikator.close() }
         }
 
-        /** Sucht die V3-Labels im Standard-Verzeichnis */
-        fun findLabels(): File? {
-            val dir = defaultModelsDir()
-            return listOf(
+        /**
+         * Sucht die V3-Labels im Ordner: zuerst die bekannten Namen, dann jede CSV mit
+         * "BirdNET", "V3" und "Label" im Namen (andere Vorabversion, Kopie mit anderem Namen).
+         */
+        fun findLabels(dir: File = defaultModelsDir()): File? {
+            val bekannt = listOf(
                 "birdnet_v3_labels.csv",
                 "BirdNET+_V3.0-preview3_Global_11K_Labels.csv"
-            ).map { File(dir, it) }.firstOrNull { it.exists() }
+            ).map { File(dir, it) }.firstOrNull { it.isFile }
+            if (bekannt != null) return bekannt
+            return dir.listFiles { f ->
+                val n = f.name.lowercase()
+                f.isFile && n.endsWith(".csv") && "birdnet" in n && "v3" in n && "label" in n
+            }?.minByOrNull { it.name }
         }
+
+        /** Hinweis fuer die Meldung "Label-Datei fehlt", damit klar ist, was wohin gehoert. */
+        internal const val BIRDNET_LABEL_HINWEIS =
+            "BirdNET V3 braucht die Label-CSV zum Modell (z.B. BirdNET+_V3.0-preview3_Global_11K_Labels.csv) im selben Ordner"
     }
 
     override val name: String = adapter.name
@@ -637,7 +649,10 @@ class OnnxBirdNetV3(
      */
     fun pruefen(): String? {
         if (!modelFile.exists()) return "Modelldatei fehlt: ${modelFile.name}"
-        if (!labelsFile.exists()) return "Label-Datei fehlt: ${labelsFile.name}"
+        if (!labelsFile.exists()) {
+            return "Label-Datei fehlt: ${labelsFile.name} in ${labelsFile.parent}" +
+                (if (adapter === ModellAdapterTabelle.BIRDNET_V3) ". $BIRDNET_LABEL_HINWEIS." else "")
+        }
         // Profil: Pruefsummen wie beim Import in PIROL (falsche oder halb kopierte Datei)
         adapter.profil?.let { p ->
             if (ModellProfil.sha256(modelFile) != p.modellSha256) return "Prüfsumme von ${modelFile.name} stimmt nicht mit dem Profil überein"

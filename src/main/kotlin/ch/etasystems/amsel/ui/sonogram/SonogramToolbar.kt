@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import ch.etasystems.amsel.ui.compare.PlaybackMode
 
 /**
- * Menueleiste statt Icon-Leiste: Datei, Bearbeiten, Ansicht, Wiedergabe, Analyse, Extras.
+ * Menueleiste statt Icon-Leiste: Datei, Bearbeiten, Ansicht, Wiedergabe, Analyse, Extras, Hilfe.
  * Rechts daneben die Panel-Reiter (Bearbeitung, Darstellung, Lautstaerke, Signal), der Knopf
  * "Markieren" bei einer Auswahl, die Abspielposition und die aktiven Modi als Text.
  * Die Parameter sind dieselben wie bei der frueheren Icon-Leiste.
@@ -104,6 +104,9 @@ fun SonogramToolbar(
     signalOffen: Boolean = false,
     onListen: () -> Unit = {},
     listenOffen: Boolean = false,
+    /** Hilfe-Fenster mit dieser Seite oeffnen */
+    onHilfe: (ch.etasystems.amsel.ui.hilfe.HilfeSeite) -> Unit = {},
+    onUeber: () -> Unit = {},
     // Report (U4)
     onExportReport: () -> Unit = {},
     // Arten-CSV (AP-4)
@@ -215,6 +218,16 @@ fun SonogramToolbar(
                     "Einstellungen..." + (if (!hasApiKey) " (kein API-Key)" else ""),
                     zu = zu, onClick = onSettings
                 )
+            }
+
+            // === Hilfe ===
+            Menue("Hilfe") { zu ->
+                Eintrag("Bedienungsanleitung", kurz = "F1", zu = zu) { onHilfe(ch.etasystems.amsel.ui.hilfe.HilfeSeite.ANLEITUNG) }
+                Eintrag("Tastenkürzel", zu = zu) { onHilfe(ch.etasystems.amsel.ui.hilfe.HilfeSeite.TASTEN) }
+                Eintrag("Neu in dieser Version", zu = zu) { onHilfe(ch.etasystems.amsel.ui.hilfe.HilfeSeite.AENDERUNGEN) }
+                HorizontalDivider()
+                Eintrag("Anleitung online", zu = zu) { ch.etasystems.amsel.ui.hilfe.oeffneLink(ch.etasystems.amsel.core.hilfe.Anleitung.ONLINE) }
+                Eintrag("Über AMSEL...", zu = zu, onClick = onUeber)
             }
 
             // Haeufige Bedienung direkt in der Leiste: Abspielen, Stopp, Zoom (Text statt Icons)

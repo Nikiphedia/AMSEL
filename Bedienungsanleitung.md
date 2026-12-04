@@ -61,7 +61,7 @@ Nativ in AMSEL integriert — kein Python noetig. Erkennt 11'560 Arten.
 
 **Zweites Modell: Perch v2 (optional)**
 
-Ueber Einstellungen → Tab "Analyse" → "Modelle verwalten..." laesst sich ein weiteres ONNX-Modell hinzufuegen und als Klassifikator waehlen. Ein Modell, dessen Dateiname "perch" enthaelt, wird als Perch v2 behandelt. In der Kandidatenliste steht bei jedem Kandidaten, von welchem Modell er stammt.
+Ueber Einstellungen → "Erkennung" → "Modelle verwalten..." laesst sich ein weiteres ONNX-Modell hinzufuegen und als Klassifikator waehlen. Ein Modell, dessen Dateiname "perch" enthaelt, wird als Perch v2 behandelt. In der Kandidatenliste steht bei jedem Kandidaten, von welchem Modell er stammt.
 
 **Eigene Modelle aus PIROL (z. B. Nighthawk)**
 
@@ -70,6 +70,21 @@ AMSEL liest dasselbe Modellprofil wie PIROL (`pirol-model/1`): drei Dateien zusa
 **Option 2: BirdNET V2.4 (Python, optional)**
 
 Benoetigt Python 3.12: `pip install birdnet`
+
+**Modell-Labels fehlen?** Meldet AMSEL beim Scan "Label-Datei fehlt", liegt die Label-CSV nicht neben dem Modell. Die Labels sind nicht im Installer, sie gehoeren zum Modell. Abhilfe: die CSV in denselben Ordner wie die ONNX-Datei kopieren, oder unter Einstellungen → "Erkennung" → "Modelle verwalten..." → "Modell hinzufuegen..." erst die ONNX-Datei und danach die Labels-CSV waehlen. Fuer BirdNET V3 erkennt AMSEL jede CSV mit "BirdNET", "V3" und "Label" im Namen.
+
+### Grafikkarte einrichten (NVIDIA, optional)
+
+Mit einer NVIDIA-Grafikkarte rechnet der Scan etwa viermal schneller (30 Minuten Aufnahme rund 5 s statt 26 s) und belastet den Prozessor weniger. AMD- und Intel-Grafik rechnen auf dem Prozessor. AMSEL liefert CUDA und cuDNN nicht mit; die Installation von NVIDIA bleibt so aktualisierbar.
+
+1. NVIDIA-Treiber aktuell halten (NVIDIA App).
+2. CUDA Toolkit 13 installieren: https://developer.nvidia.com/cuda-downloads (der Installer setzt `CUDA_PATH`).
+3. cuDNN 9 fuer CUDA 13 installieren: https://developer.nvidia.com/cudnn (Windows, x86_64, Installer).
+4. AMSEL neu starten. Einstellungen → "Grafikkarte" → Schalter "Auf der Grafikkarte rechnen".
+5. Feld "Ordner mit cudnn64_9.dll" leer lassen: AMSEL sucht cuDNN unter `C:\Program Files\NVIDIA\CUDNN` und nimmt die neueste Version, auch nach einem Update. Liegt cuDNN anderswo (z.B. aus dem ZIP-Archiv), den Ordner mit `cudnn64_9.dll` eintragen oder mit "Waehlen..." aussuchen.
+6. "GPU pruefen" klicken. Steht dort "GPU (CUDA)", rechnet der naechste Scan auf der Grafikkarte.
+
+Fehlt etwas oder passt die Version nicht, rechnet AMSEL wie bisher auf dem Prozessor und nennt unter "GPU pruefen" den Grund. Die gleiche Anleitung steht aufklappbar im Einstellungsdialog.
 
 ---
 
@@ -92,11 +107,13 @@ Benoetigt Python 3.12: `pip install birdnet`
 +----------+---------------------------------------+
 ```
 
-- **Oben**: Menueleiste (Datei, Bearbeiten, Ansicht, Wiedergabe, Analyse, Extras), daneben Knoepfe fuer Abspielen, Stopp und Zoom, die Reiter "Bearbeitung", "Darstellung", "Lautstärke" und "Signal" sowie die Abspielposition. Ganz rechts stehen die eingeschalteten Modi (z.B. "Solo", "nicht gespeichert"). Ist das Fenster schmal, laesst sich die Leiste mit Umschalt + Mausrad seitlich schieben
+- **Oben**: Menueleiste (Datei, Bearbeiten, Ansicht, Wiedergabe, Analyse, Extras, Hilfe), daneben Knoepfe fuer Abspielen, Stopp und Zoom, die Reiter "Bearbeitung", "Darstellung", "Lautstärke" und "Signal" sowie die Abspielposition. Ganz rechts stehen die eingeschalteten Modi (z.B. "Solo", "nicht gespeichert"). Ist das Fenster schmal, laesst sich die Leiste mit Umschalt + Mausrad seitlich schieben
 - **Links oben**: Datei-Liste mit Fortschrittsbalken und Verifikations-Counter
 - **Links unten**: Annotations-Panel (Markierungen mit Messwerten)
 - **Mitte**: Sonogramm (Uebersicht + Zoom + Zeitleiste)
 - **Rechts**: Ergebnis-Panel (Kandidaten, Referenzen)
+
+**Hilfe:** Menue "Hilfe" (oder Taste F1) oeffnet diese Anleitung in einem eigenen Fenster, auch ohne Internet: Kapitel links, Suche oben (Treffer werden markiert). "Tastenkürzel" springt direkt zur Tastenliste, "Neu in dieser Version" zeigt die Aenderungen der installierten Version, "Anleitung online" die neueste Fassung auf GitHub. "Über AMSEL" nennt Version, Lizenz und Speicherorte.
 
 ---
 
@@ -109,7 +126,7 @@ Benoetigt Python 3.12: `pip install birdnet`
 - M4A / AAC
 
 ### Mehrkanal-Aufnahmen
-Von einer Aufnahme mit mehreren Kanaelen wird ein Kanal geladen. Einstellungen → Tab "Analyse" → "Kanal beim Import" legt fest, welcher; die Automatik laesst einen Kanal mit deutlich hoeherem Grundrauschen aus. Der geladene Kanal steht in der Dateiliste (z.B. "Kanal 3 von 4") und in den Exporten.
+Von einer Aufnahme mit mehreren Kanaelen wird ein Kanal geladen. Einstellungen → "Sonogramm" → "Mehrkanal-Aufnahmen beim Laden" legt fest, welcher; die Automatik laesst einen Kanal mit deutlich hoeherem Grundrauschen aus. Der geladene Kanal steht in der Dateiliste (z.B. "Kanal 3 von 4") und in den Exporten.
 
 ### Lange Aufnahmen
 Lange Dateien werden beim Import nicht als Ganzes in den Speicher geladen. Sie werden in Abschnitte (Slices) geteilt, deren Laenge in den Einstellungen festgelegt ist.
@@ -156,11 +173,11 @@ Der Frequenzbereich wird automatisch erkannt:
 - Menue "Ansicht" → "Frequenz vergrössern" / "Frequenz zurücksetzen": Frequenz-Zoom (vertikale Vergroesserung)
 
 ### Spektrogramm-Parameter anpassen
-Unter **Einstellungen → Analyse** koennen die Spektrogramm-Parameter live angepasst werden:
-- **FFT-Fenstergroesse** (z.B. 1024, 2048, 4096): groesser = mehr Frequenzaufloesung
-- **Hop-Groesse**: Ueberlappung der FFT-Fenster (kleiner = mehr Zeitaufloesung)
-- **Mel-Bins**: Anzahl Mel-Filterbank-Kanaele
-Aenderungen werden sofort neu berechnet — das aktuelle Spektrogramm wird aktualisiert.
+Unter **Einstellungen → Sonogramm** → "Spektrogramm":
+- **Fensterfunktion** (Hann, Hamming, Blackman, Gauss): Blackman unterdrueckt Nebenkeulen am staerksten
+- **FFT-Groesse** (1024 bis 8192): groesser = feinere Frequenz, groebere Zeit
+- **Schritt (Hop)**: Anteil der FFT-Groesse zwischen zwei Spalten (kleiner = feinere Zeit)
+Nach "Speichern" wird das Sonogramm neu berechnet.
 
 ---
 
@@ -266,22 +283,26 @@ Im **Dateipanel links** wird pro Audio-Datei angezeigt:
 
 Der Scan rechnet zuerst den sichtbaren Abschnitt und zeigt dessen Ergebnisse an, danach den Rest. Die Laufzeiten stehen in `Dokumente\AMSEL\perf.log`.
 
-Unter Einstellungen → Tab "Analyse" → "Stille Abschnitte ueberspringen" laesst sich einstellen, ob leise Fenster ausgelassen werden (Vorgabe: aus, jedes Fenster wird gerechnet).
+**Fortschritt:** Waehrend des Scans zeigt die Seitenleiste einen Balken mit Anteil, geschaetzter Restzeit, Abschnitt und Anzahl Treffer, dazu "Abbrechen" (bereits gefundene Erkennungen bleiben). Die Liste der Erkennungen wird waehrend des Scans hoechstens alle paar Sekunden nachgefuehrt, damit das Fenster auch bei langen Aufnahmen bedienbar bleibt.
 
-**Standard-Vorfilter wie PIROL:** Einstellungen → Tab "Analyse", Vorgabe an. Vor dem Modell laeuft ein Hochpass 200 Hz (gegen Wind und Trittschall), danach wird jedes Fenster auf gleichen Pegel gebracht (Spitze 0.95; Perch behaelt seine eigene Normierung). Wirkt nur auf die Kopie fuer das Modell, nicht auf Anzeige, Wiedergabe oder Export. Gleich wie in PIROL, damit Erkennungen beider Programme vergleichbar sind.
+Unter Einstellungen → "Erkennung" → "Stille Abschnitte ueberspringen" laesst sich einstellen, ob leise Fenster ausgelassen werden (Vorgabe: aus, jedes Fenster wird gerechnet).
 
-**Neues Fenster alle x Sekunden:** Einstellungen → Tab "Analyse". Vorgabe "Fensterlaenge": die Fenster (BirdNET 3 s, Perch 5 s) liegen aneinander. Mit 2 s, 1,5 s oder 1 s ueberlappen sie, wie bei Merlin und PIROL: ein Ruf an der Fenstergrenze liegt ganz in einem Fenster. Ueberlappende Treffer derselben Art und desselben Modells werden zu einer Erkennung ueber die ganze Spanne zusammengefasst, mit der hoechsten Konfidenz. Die Rechenzeit steigt mit Fenster durch Schritt (3 s mit 1 s Schritt: dreifach). Gilt fuer den ONNX-Scan, nicht fuer die Python-Bruecke.
+**Standard-Vorfilter wie PIROL:** Einstellungen → "Erkennung", Vorgabe an. Vor dem Modell laeuft ein Hochpass 200 Hz (gegen Wind und Trittschall), danach wird jedes Fenster auf gleichen Pegel gebracht (Spitze 0.95; Perch behaelt seine eigene Normierung). Wirkt nur auf die Kopie fuer das Modell, nicht auf Anzeige, Wiedergabe oder Export. Gleich wie in PIROL, damit Erkennungen beider Programme vergleichbar sind.
+
+**Neues Fenster alle x Sekunden:** Einstellungen → "Erkennung". Vorgabe "Fensterlaenge": die Fenster (BirdNET 3 s, Perch 5 s) liegen aneinander. Mit 2 s, 1,5 s oder 1 s ueberlappen sie, wie bei Merlin und PIROL: ein Ruf an der Fenstergrenze liegt ganz in einem Fenster. Ueberlappende Treffer derselben Art und desselben Modells werden zu einer Erkennung ueber die ganze Spanne zusammengefasst, mit der hoechsten Konfidenz. Die Rechenzeit steigt mit Fenster durch Schritt (3 s mit 1 s Schritt: dreifach). Gilt fuer den ONNX-Scan, nicht fuer die Python-Bruecke.
 
 **Nachfrage vor dem Scan:** AMSEL zeigt, welche Erkennungen schon vorhanden sind (je Herkunft), und fragt nach dem Modell. Ein Scan ersetzt nur offene Erkennungen desselben Modells in derselben Datei; importierte, bearbeitete und Erkennungen anderer Modelle bleiben.
 
-**Grafikkarte (NVIDIA):** Einstellungen → Tab "Analyse" → "Auf der Grafikkarte rechnen". Braucht CUDA 13 und cuDNN 9 von NVIDIA (Anleitung im Dialog); AMSEL sucht sie selbst oder nimmt den Ordner aus "Waehlen...". "GPU pruefen" zeigt, worauf gerechnet wird. Fehlt etwas, rechnet AMSEL auf dem Prozessor und nennt den Grund. Gemessen: 30 Minuten Aufnahme rund 5 s statt 26 s.
+**Grafikkarte (NVIDIA):** Einstellungen → "Grafikkarte" → "Auf der Grafikkarte rechnen". Braucht CUDA 13 und cuDNN 9 von NVIDIA (Einrichten: Kapitel 2, "Grafikkarte einrichten"); AMSEL sucht sie selbst oder nimmt den Ordner aus "Waehlen...". "GPU pruefen" zeigt, worauf gerechnet wird. Fehlt etwas, rechnet AMSEL auf dem Prozessor und nennt den Grund. Gemessen: 30 Minuten Aufnahme rund 5 s statt 26 s.
 
-**Scan im Hintergrund:** Einstellungen → Tab "Analyse". Der Scan rechnet auf dem Prozessor mit halb so vielen Threads und tieferer Prioritaet, der Rechner bleibt fuer anderes bedienbar. Ohne andere Last dauert er bis etwa doppelt so lange. Auf der Grafikkarte ohne Wirkung.
+**Scan im Hintergrund:** Einstellungen → "Erkennung" → "Rechner". Der Scan rechnet auf dem Prozessor mit halb so vielen Threads und tieferer Prioritaet, der Rechner bleibt fuer anderes bedienbar. Ohne andere Last dauert er bis etwa doppelt so lange. Auf der Grafikkarte ohne Wirkung.
 
 **Mehrkanal-Aufnahmen:** "Mehrkanal-Aufnahmen: alle Kanaele klassifizieren" (Vorgabe: aus) rechnet jeden Kanal einzeln; eine Art gilt als erkannt, wenn sie in der eingestellten Anzahl Kanaele vorkommt. Gestoerte Kanaele werden ausgelassen. Dauert etwa so viel laenger, wie Kanaele vorhanden sind.
 
 ### Stapelverarbeitung
-Menue "Analyse" → "Stapelverarbeitung...": PIROL-Sessions, Aufnahmen und Sitta-Aufnahmen in einem Durchgang scannen (Sitta-Tabellen werden eingelesen). Je Eintrag entsteht ein Projekt und eine Tabelle `<Name>.amsel.selections.txt` neben der Aufnahme. Die naechste Datei wird schon gelesen, waehrend die aktuelle rechnet. Die Liste zeigt Datum und Dauer je Eintrag.
+**Viele Aufnahmen gehoeren in den Stapel, nicht ins Hauptfenster.** Laedt man viele oder lange Aufnahmen auf einmal (ab 6 Dateien oder ab 3 Stunden zusammen), fragt AMSEL nach: "Stapelverarbeitung oeffnen" uebernimmt genau die gewaehlten Aufnahmen in den Stapel, "Trotzdem laden" laedt alles ins Hauptfenster. Dort bleiben alle Aufnahmen gleichzeitig geladen; Scannen und Bearbeiten werden dann zaeh.
+
+Menue "Analyse" → "Stapelverarbeitung...": PIROL-Sessions, Aufnahmen und Sitta-Aufnahmen in einem Durchgang scannen (Sitta-Tabellen werden eingelesen). Je Eintrag entsteht ein Projekt und eine Tabelle `<Name>.amsel.selections.txt` neben der Aufnahme. Die naechste Datei wird schon gelesen, waehrend die aktuelle rechnet. Die Liste zeigt Datum und Dauer je Eintrag; unter dem Gesamtbalken steht der Fortschritt der laufenden Datei mit Restzeit.
 
 ### Artenuebersicht (viele Projekte)
 Menue "Analyse" → "Artenübersicht (viele Projekte)...": alle Arten aus mehreren Projekten, je Art bestaetigen oder verwerfen, nach Tag, Geraet und Ort. CSV-Export und Karte.
@@ -294,7 +315,7 @@ Menue "Analyse" → "Artenlisten bearbeiten..." (eigenes Fenster).
 - **Links** die eigenen Listen und die mitgelieferten (z. B. Schweizer Brutvoegel). Mitgelieferte lassen sich nur lesen; "Kopieren" macht daraus eine eigene. "Neu" legt eine leere an, "Importieren" liest eine Listendatei (z. B. aus PIROL oder dem Listen-Editor, auch mit mehreren Listen), "Ordner" oeffnet den Ordner der eigenen Listen, "Loeschen" entfernt eine eigene endgueltig (mit Rueckfrage).
 - **Mitte** die Liste in Arbeit: Name, Beschreibung, "Art hinzufuegen" (deutscher, englischer oder wissenschaftlicher Name, Vorschlaege aus der Artenliste von AMSEL), Suche in der Liste, Entfernen mit x. Ein Klick auf einen Vorschlag zeigt die Art in der Liste (auch wenn sie schon drin ist). Ungespeicherte Aenderungen sind mit * markiert; beim Wechseln oder Schliessen fragt AMSEL nach. Eine Liste braucht mindestens eine Art.
 - **Saison je Art** (Jahreszeitfilter): Klick auf "ganzjaehrig" bzw. den Zeitraum oder das Kalender-Symbol. Monate antippen (zusammenhaengende werden ein Zeitraum, auch ueber den Jahreswechsel) oder Zeitraeume tagesgenau eingeben, z. B. `04-20..08-31` oder `11..02`. Leer = ganzjaehrig.
-- **"Als Artfilter verwenden"** setzt die gespeicherte Liste als Artenset fuer Scan und Referenz-Downloads (gleich wie Einstellungen → Datenbank). "Filter aus" = alle Arten. **"Saison beim Scan beachten"** (Vorgabe an): eine Art der Liste wird ausserhalb ihrer Zeitraeume ausgefiltert. Massgebend ist das Datum der Erkennung: Datum und Zeit der Aufnahme (Metadaten, z. B. aus dem Dateinamen, PIROL oder von Hand) plus Zeit in der Aufnahme. Ohne Aufnahmedatum gilt die Art als in der Saison.
+- **"Als Artfilter verwenden"** setzt die gespeicherte Liste als Artenset fuer Scan und Referenz-Downloads (gleich wie Einstellungen → Erkennung → "Artenset"). "Filter aus" = alle Arten. **"Saison beim Scan beachten"** (Vorgabe an): eine Art der Liste wird ausserhalb ihrer Zeitraeume ausgefiltert. Massgebend ist das Datum der Erkennung: Datum und Zeit der Aufnahme (Metadaten, z. B. aus dem Dateinamen, PIROL oder von Hand) plus Zeit in der Aufnahme. Ohne Aufnahmedatum gilt die Art als in der Saison.
 - **Rechts "Gegen Aufnahme pruefen"**: stellt die Liste in Arbeit (auch ungespeichert) gegen die Erkennungen der aktiven Aufnahme oder des ganzen Projekts. Gruppen: erkannt, aber nicht auf der Liste (mit + direkt aufnehmen); auf der Liste, aber nur ausserhalb der Saison erkannt (Saison mit dem Kalender-Symbol anpassen); erkannt und auf der Liste; auf der Liste, aber nicht erkannt (mit x entfernen). Je Art Anzahl, bestaetigt/offen/verworfen und beste Konfidenz; Klick zeigt die beste Erkennung im Hauptfenster (bestaetigte zuerst), Leertaste im Hauptfenster spielt ab. "Verworfene zaehlen nicht": eine Art mit nur verworfenen Erkennungen gilt als nicht erkannt. Alte und neue wissenschaftliche Namen derselben Art werden zusammengefasst. Nach neuen Bestaetigungen "Neu pruefen".
 
 **Listen von PIROL direkt bearbeiten:** Links unter "PIROL-Ordner" → "Wählen..." den Ordner `lists/` von PIROL (z. B. synchronisiert oder vom Tablet kopiert) oder ein Listen-Repo wählen; Unterordner werden mitgelesen. Diese Listen werden dort bearbeitet und gespeichert (`<id>.json` am selben Ort, kanonisch wie der Listen-Editor von PIROL) und stehen auch als Artfilter zur Wahl. "Neu lesen" holt Änderungen von aussen. "Exportieren..." schreibt die Liste in einen beliebigen Ordner.
@@ -319,7 +340,7 @@ Die Karte zeigt die Erkennungen mit demselben Filter wie die Erkennungsliste (Vo
 3. BirdNET klassifiziert nur diesen Zeitbereich
 
 ### Standort-Filter
-In den Einstellungen (Menue "Extras" → "Einstellungen...") → Tab "Allgemein" koennen Sie Ihren Standort eingeben. BirdNET filtert dann auf regional vorkommende Arten.
+In den Einstellungen (Menue "Extras" → "Einstellungen...") → "Allgemein" steht der Standort. Er ist die Vorgabe fuer neue Projekte und Bild-Exporte; BirdNET V2.4 (Python) filtert damit auf regional vorkommende Arten. Die ONNX-Modelle (BirdNET V3, Perch) filtern ueber das Artenset (Einstellungen → "Erkennung").
 
 ---
 
@@ -515,26 +536,17 @@ Wird eine Audiodatei importiert, zu der im selben Ordner bereits ein Projekt lie
 
 Einstellungen oeffnen: Menue "Extras" → "Einstellungen...".
 
-### Tab: Allgemein
-- Standort (Lat/Lon) fuer BirdNET-Filterung
-- Sprache fuer Artnamen
-- Fenster-Layout
+Links stehen die Bereiche, rechts deren Einstellungen. Alles wird zusammen mit "Speichern" uebernommen; "Abbrechen" oder Escape verwirft die Aenderungen. Zahlen duerfen mit Punkt oder Komma eingegeben werden.
 
-### Tab: Analyse
-- BirdNET-Modell auswaehlen
-- Konfidenz-Schwelle
-- Spektrogramm-Parameter: FFT-Fenstergroesse, Hop-Groesse, Mel-Bins
-- Min./Max. Frequenz fuer Analyse
-- Grafikkarte, Scan im Hintergrund, Mehrkanal-Aufnahmen, neues Fenster alle x Sekunden (Kapitel 9)
-
-### Tab: Datenbank
-- Referenz-Bibliothek Pfad
-- Artenset waehlen (CH Brutvoegel, Mitteleuropa, Global)
-- Referenzen herunterladen
-
-### Tab: Export
-- Achsen-Konfiguration fuer Spektrogramm-PNG
-- Standard-Exportformat
+| Bereich | Inhalt |
+|---------|--------|
+| Allgemein | Standort, Sprache der Artnamen, Bearbeiter und Aufnahmegeraet fuer Exporte |
+| Erkennung | Modell und "Modelle verwalten...", Mindest-Konfidenz, Artenset, neues Fenster alle x Sekunden, Vorfilter, bearbeitetes Material, Stille, Mehrkanal-Aufnahmen, Scan im Hintergrund |
+| Grafikkarte | Rechnen auf der NVIDIA-Grafikkarte, Ordner von cuDNN, "GPU pruefen", Anleitung |
+| Sonogramm | Fensterfunktion, FFT-Groesse, Schritt; Zoom beim Anklicken (Vor-/Nachlauf, Solo); Abschnittslaenge langer Aufnahmen; Kanal beim Laden; kurze Aufnahmen |
+| Export | Frequenz- und Zeitachse der Bilder, Darstellungsfrequenz, Sortierung im Report |
+| Referenzen | Xeno-Canto API-Key (verdeckt, mit Auge zum Zeigen), Vergleichsverfahren, Qualitaet, Referenzen und Audio herunterladen |
+| Ordner | Modelle, Projekte, Audio-Import, Exporte (leer = Vorgabe); Datenordner von AMSEL oeffnen |
 
 ---
 
@@ -542,6 +554,7 @@ Einstellungen oeffnen: Menue "Extras" → "Einstellungen...".
 
 | Taste | Funktion |
 |-------|----------|
+| F1 | Hilfe (diese Anleitung) |
 | Leertaste | Abspielen / Pausieren |
 | Escape | Wiedergabe stoppen, Auswahlmodus beenden |
 | L | Schleife ein/aus |

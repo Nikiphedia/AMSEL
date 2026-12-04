@@ -2,6 +2,31 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveroeffentlicht]
+
+### Neu
+- Menue "Hilfe" (F1): Bedienungsanleitung im Programm (offline, mit Kapiteln und Suche), Tastenkuerzel, Neuerungen der installierten Version, Anleitung online, "Über AMSEL" (Version, Lizenz, Speicherorte)
+- Bedienungsanleitung: Grafikkarte einrichten (CUDA 13, cuDNN 9) Schritt fuer Schritt in Kapitel 2, dazu was bei fehlenden Modell-Labels zu tun ist
+- Scan-Fortschritt: Balken mit Anteil, geschaetzter Restzeit, Abschnitt und Treffern in der Seitenleiste, waehrend des ersten Abschnitts im Wartefenster und in der Stapelverarbeitung (laufende Datei); Scan abbrechen, Gefundenes bleibt
+- Viele oder lange Aufnahmen auf einmal laden (ab 6 Dateien oder 3 Stunden): AMSEL schlaegt die Stapelverarbeitung vor und uebernimmt genau die gewaehlten Aufnahmen; "Trotzdem laden" wie bisher
+- Einstellungen: Ordner (Modelle, Projekte, Audio-Import, Exporte) aenderbar, bisher nur bei der Ersteinrichtung; Vergleichsverfahren fuer Referenzen waehlbar, bisher nicht erreichbar; Datenordner oeffnen
+
+### Geaendert
+- Einstellungen neu gegliedert: Navigation links mit Allgemein, Erkennung, Grafikkarte, Sonogramm, Export, Referenzen, Ordner; Schalter statt Haken, Regler fuer die Mindest-Konfidenz, API-Key verdeckt, Escape bricht ab. Die Vorlagen "Vögel/Fledermäuse" im Analyse-Teil sind weg (sie setzten still Abschnittslaenge, Vorlauf und ein Vergleichsverfahren)
+- Waehrend des Scans wird die Liste der Erkennungen hoechstens alle 4 s nachgefuehrt statt nach jedem Abschnitt (bei vielen Stunden Audio wurde jedes Mal alles neu aufgebaut)
+
+### Behoben
+- Scan abbrechen wirkt nach dem laufenden Abschnitt, auch bei kurzen Dateien; ein abgeloester oder abgebrochener Scan schreibt nicht mehr in Fortschritt und Zustand eines neuen Scans
+- Stapel aus dem Vorschlag: nimmt genau die gewaehlten Aufnahmen (PIROL-Session als ein Eintrag, Aufnahmen auf verschiedenen Laufwerken), statt einen ganzen Ordner oder ein Laufwerk zu durchsuchen; ein neuer Vorschlag bricht einen laufenden Stapel nicht mehr ab
+- Stapel: eine Session mit mehreren Aufnahmen wird gespeichert, auch wenn eine davon scheitert; Ladefehler zaehlen in der Zusammenfassung; Modellwahl ist waehrend der Modellpruefung gesperrt
+- Einstellungen > Export: Zeitachse nimmt Komma als Dezimalzeichen
+- Scan (F5 / Analyse > Scan) rechnete nur den Bereich der aktiven Markierung, obwohl die Nachfrage "Scan: <Datei>" zeigt; nach jedem Scan ist eine Markierung aktiv, ein zweiter Scan rechnete so 3 s statt der ganzen Aufnahme. Jetzt immer die ganze Datei; nur eine Markierung scannt weiterhin der Rechtsklick "BirdNET analysieren"
+- Stapelverarbeitung meldete "gescannt", auch wenn der Scan scheiterte (z. B. BirdNET V3 ohne Labels und kein Python): es entstanden leere Projekte, am Schluss fehlten alle Ergebnisse. Jetzt meldet jede Datei, wie viele Erkennungen sie bekam oder warum keine; rechnet kein Modell, hält der Stapel nach der ersten Datei mit Begründung an. Vor dem Start prüft der Stapel, ob das gewählte Modell rechnet (auch Python)
+- Stapelverarbeitung: am Schluss eine Zusammenfassung (Dateien, Erkennungen, Fehler, wo die Ergebnisse liegen) und "Artenübersicht", die gleich den Stapelordner einliest
+- Stapelverarbeitung: bei vier und mehr Modellen bricht die Modellwahl um, statt den letzten Namen senkrecht zu quetschen
+- Einstellungen: auf Rechnern mit Komma als Dezimalzeichen gingen Zahleneingaben (Konfidenz, Vor-/Nachlauf, Zeitachse) still verloren; jetzt gelten Punkt und Komma
+- BirdNET-Labels: gesucht wird im Ordner des gewaehlten Modells; ausser den bekannten Namen gilt jede CSV mit "BirdNET", "V3" und "Label" im Namen. Die Meldung "Label-Datei fehlt" nennt Ordner und erwarteten Dateinamen
+
 ## [0.0.13] — 2026-12-03
 
 ### Neu

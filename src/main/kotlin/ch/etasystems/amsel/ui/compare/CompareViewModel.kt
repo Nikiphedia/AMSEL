@@ -1117,15 +1117,27 @@ class CompareViewModel {
      * nacheinander jede aktiv gemacht. Vorher wurde nur die zuletzt geladene gescannt.
      * @return Namen der Dateien, die nicht gewechselt werden konnten (nicht gescannt)
      */
-    suspend fun stapelScan(modellDatei: String, auchAeltereScans: Boolean): List<String> {
+    /** Stand des laufenden Scans fuer Fortschrittsbalken und Restzeit; null = kein Scan. */
+    val scanFortschritt: kotlinx.coroutines.flow.StateFlow<ch.etasystems.amsel.core.classifier.ScanFortschritt?>
+        get() = classificationManager.scanFortschritt
+
+    /** Laufenden Scan abbrechen; bereits gefundene Erkennungen bleiben. */
+    fun scanAbbrechen() = classificationManager.scanAbbrechen()
+
+    /**
+     * Stapel: alle geladenen Dateien mit [modellDatei] scannen.
+     * @return Ausgang je Datei (Name) und nicht gescannte Dateien (Wechsel gescheitert)
+     */
+    suspend fun stapelScan(modellDatei: String, auchAeltereScans: Boolean): StapelScanErgebnis {
         val s = SettingsStore.load()
         if (s.activeModelFilename != modellDatei) SettingsStore.save(s.copy(activeModelFilename = modellDatei))
         val dateien = audioManager.state.value.loadedFiles
         if (dateien.size <= 1) {
-            classificationManager.scanUndWarten(auchAeltereScans)
-            return emptyList()
+            val name = audioManager.state.value.activeFile?.audioFile?.name ?: ""
+            return StapelScanErgebnis(listOf(name to classificationManager.scanUndWarten(auchAeltereScans)), emptyList())
         }
         val ausgelassen = ArrayList<String>()
+        val ausgaenge = ArrayList<Pair<String, ScanAusgang>>()
         for ((id, datei) in dateien) {
             if (audioManager.state.value.activeFile?.fileId != id) {
                 val fertig = CompletableDeferred<Unit>()
@@ -1136,9 +1148,12 @@ class CompareViewModel {
                     continue
                 }
             }
-            classificationManager.scanUndWarten(auchAeltereScans)
+            val ausgang = classificationManager.scanUndWarten(auchAeltereScans)
+            ausgaenge += datei.audioFile.name to ausgang
+            // Kein Modell rechnet: die uebrigen Dateien scheitern gleich
+            if (ausgang.modellFehlt) break
         }
-        return ausgelassen
+        return StapelScanErgebnis(ausgaenge, ausgelassen)
     }
 
     /**
@@ -2555,3 +2570,13 @@ internal fun aufbauSchluessel(settings: ch.etasystems.amsel.data.AppSettings): S
     settings.sliceLengthMin, settings.sliceOverlapSec,
     settings.specWindowType, settings.specFftSize, settings.specHopFraction
 ).joinToString("|")
+
+/** Ergebnis eines Stapel-Scans: Ausgang je gescannter Datei und Dateien, die nicht geladen werden konnten. */
+data class StapelScanErgebnis(
+    val ausgaenge: List<Pair<String, ScanAusgang>>,
+    val ausgelassen: List<String>
+) {
+    val erkennungen: Int get() = ausgaenge.sumOf { it.second.erkennungen }
+    val fehler: List<String> get() = ausgaenge.mapNotNull { (n, a) -> a.fehler?.let { "$n: $it" } }
+    val modellFehlt: Boolean get() = ausgaenge.any { it.second.modellFehlt }
+}

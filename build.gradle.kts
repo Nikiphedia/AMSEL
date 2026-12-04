@@ -66,6 +66,14 @@ val versionsRessource = tasks.register("versionsRessource") {
 }
 sourceSets["main"].resources.srcDir(versionsRessource)
 
+// Bedienungsanleitung und Changelog ins Programm (Hilfe-Menue, auch ohne Internet): Quelle bleibt im Repository
+val hilfeRessourcen = tasks.register<Copy>("hilfeRessourcen") {
+    from("Bedienungsanleitung.md", "CHANGELOG.md")
+    into(layout.buildDirectory.dir("generated/hilfe/hilfe"))
+}
+sourceSets["main"].resources.srcDir(layout.buildDirectory.dir("generated/hilfe"))
+tasks.named("processResources") { dependsOn(hilfeRessourcen) }
+
 // Messlauf fuer Import, Scan und Suche: gradlew benchmark --args="<langdatei> [<kurz-ordner>]"
 tasks.register<JavaExec>("benchmark") {
     group = "verification"
