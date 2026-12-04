@@ -133,7 +133,8 @@ fun CompareScreen(
             } else {
                 ScanNachfrageDialog(
                     dateiName = uiState.audioFile?.name.orEmpty(),
-                    vorhanden = remember { viewModel.vorhandeneScans() },
+                    // Neu zaehlen, wenn Erkennungen oder aktive Datei wechseln (z.B. Projekt laedt noch)
+                    vorhanden = remember(uiState.annotations, uiState.activeAudioFileId) { viewModel.vorhandeneScans() },
                     modelle = modelle,
                     aktivesModell = ch.etasystems.amsel.data.SettingsStore.load().activeModelFilename,
                     onScannen = { datei, aeltere ->
@@ -1755,7 +1756,9 @@ private fun handleGlobalShortcut(
             when {
                 uiState.isPlaying -> { viewModel.stopPlayback(); true }
                 uiState.selectedAnnotationIds.isNotEmpty() -> { viewModel.clearMultiSelection(); true }
-                uiState.activeAnnotationId != null -> { viewModel.clearSelection(); true }
+                // Vorher clearSelection(): das loeschte nur die Bereichsauswahl, die Markierung blieb aktiv
+                uiState.activeAnnotationId != null -> { viewModel.markierungAufheben(); true }
+                uiState.selection != null -> { viewModel.clearSelection(); true }
                 else -> false
             }
         }

@@ -2,6 +2,12 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveroeffentlicht]
+
+### Behoben
+- Escape hob die aktive Markierung nicht auf (es loeschte nur die Bereichsauswahl)
+- Scan-Nachfrage zaehlt vorhandene Erkennungen neu, wenn sie sich aendern (vorher einmal beim Oeffnen: waehrend ein Projekt lud, stand dort "noch keine Erkennungen")
+
 ## [0.0.14] — 2026-12-04
 
 ### Neu

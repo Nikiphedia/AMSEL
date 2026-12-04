@@ -2478,6 +2478,9 @@ class CompareViewModel {
     /** Auswahl aufheben */
     fun clearSelection() = annotationManager.clearSelection()
 
+    /** Keine Markierung mehr aktiv (Escape); die Bereichsauswahl geht mit. */
+    fun markierungAufheben() = annotationManager.aktiveAufheben()
+
     /** Undo (Platzhalter — TODO: vollstaendige Undo-Implementierung) */
     fun undo() {
         logger.info("TODO: Undo ist noch nicht implementiert")
