@@ -2,7 +2,7 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
-## [Unveröffentlicht]
+## [0.0.16] — 2026-12-04
 
 ### Neu
 - Analyse > "Alle geladenen Dateien scannen": die geladenen Dateien nacheinander im Hintergrund scannen, mit Nachfrage (Modell, vorhandene Erkennungen ueber alle Dateien), Fortschritt "Datei 2/5" und Abbrechen. Die Oberflaeche bleibt frei
