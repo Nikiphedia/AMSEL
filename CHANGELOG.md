@@ -2,7 +2,7 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
-## [Unveroeffentlicht]
+## [0.0.17] — 2026-12-06
 
 ### Neu
 - Zwei Installer: `AMSEL-<Version>.msi` mit GPU-Paket wie bisher und `AMSEL-<Version>-cpu.msi` ohne (deutlich kleiner, rechnet immer auf dem Prozessor). Die CPU-Fassung sagt das unter Einstellungen → Grafikkarte
