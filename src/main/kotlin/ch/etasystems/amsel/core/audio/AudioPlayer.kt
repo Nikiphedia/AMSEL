@@ -32,6 +32,13 @@ class AudioPlayer {
     @Volatile
     var verstaerkung: Float = 1f
 
+    /**
+     * Meldung, wenn die Wiedergabe scheitert (z.B. kein Ausgabegeraet). Vorher stand der Fehler nur
+     * auf stderr: fuer den Nutzer startete die Wiedergabe einfach nicht.
+     */
+    @Volatile
+    var onFehler: ((String) -> Unit)? = null
+
     @Volatile
     private var paused = false
 
@@ -150,8 +157,11 @@ class AudioPlayer {
                     line.drain()
                 }
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 System.err.println("AudioPlayer: Wiedergabe-Fehler: ${e.javaClass.simpleName}: ${e.message}")
+                onFehler?.invoke(fehlerText(e))
             } finally {
                 line?.stop()
                 line?.close()
@@ -164,6 +174,16 @@ class AudioPlayer {
                     }
                 }
             }
+        }
+    }
+
+    companion object {
+        /** Text fuer die Oberflaeche zu einem Wiedergabe-Fehler */
+        fun fehlerText(e: Exception): String = when (e) {
+            // AudioSystem.getSourceDataLine: kein Geraet fuer das Format; open(): Geraet belegt oder weg
+            is IllegalArgumentException, is javax.sound.sampled.LineUnavailableException ->
+                "Wiedergabe nicht möglich: kein Audio-Ausgabegerät verfügbar. Unter Windows das Ausgabegerät prüfen (angeschlossen, nicht von einem anderen Programm belegt)."
+            else -> "Wiedergabe-Fehler: ${e.message ?: e.javaClass.simpleName}"
         }
     }
 

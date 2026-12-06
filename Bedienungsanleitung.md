@@ -36,7 +36,7 @@ AMSEL (Another Mel Spectrogram Event Locator) ist eine Desktop-Anwendung zur aku
 - Internetverbindung fuer Xeno-Canto API (optional, fuer Online-Vergleich und Datenbank-Download)
 
 ### Installation
-1. Installer `AMSEL-0.0.16.msi` von https://github.com/Nikiphedia/AMSEL/releases/latest herunterladen.
+1. Installer `AMSEL-0.0.16.msi` von https://github.com/Nikiphedia/AMSEL/releases/latest herunterladen. Ab Version 0.0.17 gibt es zwei Fassungen: `AMSEL-<Version>.msi` (mit GPU-Paket, rund 520 MB, rechnet mit einer NVIDIA-Karte auf der Grafikkarte, sonst auf dem Prozessor) und `AMSEL-<Version>-cpu.msi` (deutlich kleiner, rechnet immer auf dem Prozessor). Ohne NVIDIA-Karte reicht die CPU-Fassung. Beide installieren dasselbe Programm; die eine ersetzt die andere.
 2. Installer ausfuehren und den Anweisungen folgen. Das Programm wird unter `C:\Program Files\AMSEL` installiert und ein Startmenue-Eintrag erstellt.
 
 Der Installer ist nicht mit einem anerkannten Zertifikat signiert. Windows SmartScreen zeigt deshalb beim Start eine Warnung: "Weitere Informationen" und dann "Trotzdem ausfuehren" waehlen.
@@ -65,7 +65,7 @@ Ueber Einstellungen → "Erkennung" → "Modelle verwalten..." laesst sich ein w
 
 **Eigene Modelle aus PIROL (z. B. Nighthawk)**
 
-AMSEL liest dasselbe Modellprofil wie PIROL (`pirol-model/1`): drei Dateien zusammen in den Modellordner kopieren, `<id>.onnx`, `<id>.pirol.json` und die Label-Datei(en), die das Profil nennt. Danach erscheint das Modell unter "Modelle verwalten..." mit dem Namen aus dem Profil. Beim Aktivieren prueft AMSEL die Pruefsummen, den Eingang und den Ausgang. Fenster und Abtastrate kommen aus dem Profil (Nighthawk: 1 s bei 22'050 Hz), die Einstellung "neues Fenster alle ... s" gilt nur fuer laengere Fenster. Erzeugt werden die Dateien mit `tools/convert_model.py` von PIROL. Nighthawk steht unter CC BY-NC 4.0 (nur nicht-kommerziell) und ist auf amerikanische Nachtzugrufe trainiert.
+Das Modell ist nicht im Installer (Lizenz) und laesst sich nicht direkt herunterladen: die Dateien kommen aus PIROL (vom Tablet kopieren oder dort mit `tools/convert_model.py` erzeugen). AMSEL liest dasselbe Modellprofil wie PIROL (`pirol-model/1`): `<id>.onnx`, `<id>.pirol.json` und die Label-Datei(en), die das Profil nennt. Am einfachsten: "Modelle verwalten..." → "Modell hinzufuegen..." und die ONNX-Datei oder das Profil `<id>.pirol.json` waehlen; AMSEL kopiert Modell, Profil und Labels in den Modellordner. Von Hand geht es auch: die Dateien zusammen in den Modellordner kopieren. Danach erscheint das Modell unter "Modelle verwalten..." mit dem Namen aus dem Profil. Beim Aktivieren prueft AMSEL die Pruefsummen, den Eingang und den Ausgang. Fenster und Abtastrate kommen aus dem Profil (Nighthawk: 1 s bei 22'050 Hz), die Einstellung "neues Fenster alle ... s" gilt nur fuer laengere Fenster. Erzeugt werden die Dateien mit `tools/convert_model.py` von PIROL. Nighthawk steht unter CC BY-NC 4.0 (nur nicht-kommerziell) und ist auf amerikanische Nachtzugrufe trainiert.
 
 **Option 2: BirdNET V2.4 (Python, optional)**
 
@@ -547,12 +547,14 @@ Links stehen die Bereiche, rechts deren Einstellungen. Alles wird zusammen mit "
 | Bereich | Inhalt |
 |---------|--------|
 | Allgemein | Standort, Sprache der Artnamen, Bearbeiter und Aufnahmegeraet fuer Exporte |
-| Erkennung | Modell und "Modelle verwalten...", Mindest-Konfidenz, Artenset, neues Fenster alle x Sekunden, Vorfilter, bearbeitetes Material, Stille, Mehrkanal-Aufnahmen, Scan im Hintergrund |
+| Erkennung | Modell und "Modelle verwalten...", Mindest-Konfidenz, Artenset, neues Fenster alle x Sekunden, Vorfilter, bearbeitetes Material, Lautstaerke-Kurve in der Analyse, Stille, Mehrkanal-Aufnahmen, Scan im Hintergrund |
 | Grafikkarte | Rechnen auf der NVIDIA-Grafikkarte, Ordner von cuDNN, "GPU pruefen", Anleitung |
-| Sonogramm | Fensterfunktion, FFT-Groesse, Schritt; Zoom beim Anklicken (Vor-/Nachlauf, Solo); Abschnittslaenge langer Aufnahmen; Kanal beim Laden; kurze Aufnahmen |
+| Sonogramm | Fensterfunktion, FFT-Groesse, Schritt; Lautstaerke-Kurve im Sonogramm zeigen; Zoom beim Anklicken (Vor-/Nachlauf, Solo); Abschnittslaenge langer Aufnahmen; Kanal beim Laden; kurze Aufnahmen |
 | Export | Frequenz- und Zeitachse der Bilder, Darstellungsfrequenz, Sortierung im Report |
 | Referenzen | Xeno-Canto API-Key (verdeckt, mit Auge zum Zeigen), Vergleichsverfahren, Qualitaet, Referenzen und Audio herunterladen |
 | Ordner | Modelle, Projekte, Audio-Import, Exporte (leer = Vorgabe); Datenordner von AMSEL oeffnen |
+
+**Lautstaerke-Kurve:** Die Kurve aus dem Reiter "Lautstärke" (-60 bis 0 dB) wirkt immer im Audio-Export. Im Sonogramm und vor dem Scan wirkt sie nur, wenn der jeweilige Schalter an ist (Sonogramm → "Kurve im Sonogramm zeigen", Erkennung → "Lautstärke-Kurve in der Analyse anwenden"). Vorgabe: beide aus, Anzeige und Scan sehen das Original. Die Abspiel-Lautstaerke (0 bis +40 dB) wirkt nur auf das Abhoeren.
 
 ---
 

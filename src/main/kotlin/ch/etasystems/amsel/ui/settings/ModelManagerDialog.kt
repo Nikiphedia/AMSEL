@@ -27,6 +27,8 @@ fun ModelManagerDialog(
     activeModel: String,
     onSelectModel: (String) -> Unit,
     onAddModel: (File, File?) -> Unit,
+    /** Meldung im Dialog, wenn ein Modell nicht hinzugefuegt werden konnte */
+    onFehler: (String) -> Unit = {},
     onRemoveModel: (String) -> Unit,
     onDismiss: () -> Unit,
     knownModels: List<DownloadableModel> = emptyList(),
@@ -117,7 +119,7 @@ fun ModelManagerDialog(
                     Text(
                         hinweis,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (hinweis.startsWith("Nicht aktiviert")) MaterialTheme.colorScheme.error
+                        color = if (hinweis.startsWith("Nicht ")) MaterialTheme.colorScheme.error
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp)
                     )
@@ -140,18 +142,31 @@ fun ModelManagerDialog(
                             dialogOffen = true
                             dialogScope.launch {
                                 try {
-                                    val onnxFile = Dateidialog.oeffnen(
-                                        titel = "ONNX-Modell auswählen",
+                                    val gewaehlt = Dateidialog.oeffnen(
+                                        titel = "ONNX-Modell oder PIROL-Modellprofil auswählen",
                                         startOrdner = modelsDir,
-                                        filter = listOf(Dateidialog.Filter("ONNX-Modelle (*.onnx)", listOf("onnx")))
+                                        filter = listOf(
+                                            Dateidialog.Filter("ONNX-Modelle und PIROL-Profile (*.onnx, *.pirol.json)", listOf("onnx", "json")),
+                                            Dateidialog.Filter("ONNX-Modelle (*.onnx)", listOf("onnx"))
+                                        )
                                     ).firstOrNull()
-                                    if (onnxFile != null) {
-                                        val labelsFile = Dateidialog.oeffnen(
-                                            titel = "Labels-CSV (optional, Abbrechen = ohne)",
-                                            startOrdner = onnxFile.absoluteFile.parentFile,
-                                            filter = listOf(Dateidialog.Filter("CSV-Dateien (*.csv)", listOf("csv")))
-                                        ).firstOrNull()
-                                        onAddModel(onnxFile, labelsFile)
+                                    if (gewaehlt != null) {
+                                        val onnxFile = try {
+                                            ch.etasystems.amsel.core.classifier.ModellProfil.onnxZuAuswahl(gewaehlt)
+                                        } catch (e: Exception) {
+                                            onFehler("Nicht hinzugefügt: ${e.message}")
+                                            null
+                                        }
+                                        if (onnxFile != null) {
+                                            // Mit Profil daneben bringt das Profil seine Labels mit
+                                            val mitProfil = ch.etasystems.amsel.core.classifier.ModellProfil.profilDatei(onnxFile).isFile
+                                            val labelsFile = if (mitProfil) null else Dateidialog.oeffnen(
+                                                titel = "Labels-CSV (optional, Abbrechen = ohne)",
+                                                startOrdner = onnxFile.absoluteFile.parentFile,
+                                                filter = listOf(Dateidialog.Filter("CSV-Dateien (*.csv)", listOf("csv")))
+                                            ).firstOrNull()
+                                            onAddModel(onnxFile, labelsFile)
+                                        }
                                     }
                                 } finally {
                                     dialogOffen = false

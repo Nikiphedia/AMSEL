@@ -46,7 +46,8 @@ fun ScanFortschrittAnzeige(
                 f.kopf(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                 maxLines = 1, modifier = Modifier.weight(1f)
             )
-            if (onAbbrechen != null && !f.nachbearbeitung) {
+            // Auch in der Nachbearbeitung (Messwerte, beim Scan aller Dateien ~7 s zwischen zwei Dateien)
+            if (onAbbrechen != null) {
                 TextButton(
                     onClick = onAbbrechen, modifier = Modifier.height(30.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp)

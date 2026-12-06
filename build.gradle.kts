@@ -106,3 +106,18 @@ compose.desktop {
         }
     }
 }
+
+// Zwei Fassungen fuers Release: Vorgabe mit GPU-Paket von ONNX Runtime, -PnurCpu=true ohne (ca. 360 MB kleiner).
+// packageMsi legt die MSI zusaetzlich unter build/release ab, die CPU-Fassung mit "-cpu" im Namen, damit der
+// zweite Lauf die erste nicht ueberschreibt. Ablauf: "clean packageMsi", danach "packageMsi -PnurCpu=true" (ohne clean).
+val nurCpuFassung = findProperty("nurCpu") == "true"
+tasks.matching { it.name == "packageMsi" }.configureEach {
+    val v = project.version.toString()
+    val msiOrdner = layout.buildDirectory.dir("compose/binaries/main/msi")
+    val releaseOrdner = layout.buildDirectory.dir("release")
+    doLast {
+        val msi = msiOrdner.get().file("AMSEL-$v.msi").asFile
+        val name = if (nurCpuFassung) "AMSEL-$v-cpu.msi" else "AMSEL-$v.msi"
+        msi.copyTo(releaseOrdner.get().file(name).asFile, overwrite = true)
+    }
+}

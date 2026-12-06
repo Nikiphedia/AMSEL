@@ -49,7 +49,7 @@ class PlaybackManager(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private val audioPlayer = AudioPlayer()
+    private val audioPlayer = AudioPlayer().also { p -> p.onFehler = { text -> onStatusUpdate(text) } }
 
     /**
      * Playback-Position (Sekunden) als eigener Flow, ~30 Updates/s waehrend der Wiedergabe.
@@ -63,6 +63,13 @@ class PlaybackManager(
         audioPlayer.verstaerkung = Math.pow(10.0, gainDb / 20.0).toFloat()
     }
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    /** Laden des Abschnitts fuer die Wiedergabe (togglePlayPause), bis die Wiedergabe startet. */
+    @Volatile
+    private var ladeJob: Job? = null
+
+    /** true, solange der Abschnitt fuer die Wiedergabe noch laedt (Esc soll dann den Start verhindern) */
+    fun laedt(): Boolean = ladeJob?.isActive == true
 
     /** Flag: Viewport wurde waehrend Playback verschoben (Follow-Modus) */
     @Volatile private var viewportChangedDuringPlayback = false
@@ -194,10 +201,14 @@ class PlaybackManager(
             return
         }
 
+        // Laedt schon ein Abschnitt (grosse Datei, "Lade Abschnitt..."): ein zweites Leertaste
+        // startete sonst ein zweites Laden und danach zwei Wiedergaben nacheinander
+        if (ladeJob?.isActive == true) return
+
         // Viewport-Follow-Tracking starten
         viewportChangedDuringPlayback = false
 
-        scope.launch {
+        ladeJob = scope.launch {
             try {
                 // Audio-Segment fuer den Viewport-Bereich holen
                 val playSegment = when {
@@ -245,6 +256,8 @@ class PlaybackManager(
                     AudioSegment(samples, sr)
                 } else playSegment
 
+                // Inzwischen gestoppt (Esc, Sprung): nicht mehr abspielen
+                ensureActive()
                 onStatusUpdate("")
                 if (memoAktiv) {
                     memoAktiv = false
@@ -255,6 +268,9 @@ class PlaybackManager(
                 lastPlayOffsetSec = viewStartSec
                 audioPlayer.playWithOffset(finalSegment, viewStartSec)
 
+            } catch (e: CancellationException) {
+                onStatusUpdate("")
+                throw e
             } catch (e: Exception) {
                 onStatusUpdate("Wiedergabe-Fehler: ${e.message}")
             }
@@ -307,6 +323,8 @@ class PlaybackManager(
 
     /** Wiedergabe stoppen. */
     fun stopPlayback() {
+        // Auch ein noch ladender Abschnitt soll danach nicht mehr losspielen
+        ladeJob?.cancel()
         audioPlayer.stop()
         // playbackMode bleibt erhalten — wird nur bei explizitem Modus-Wechsel geaendert
     }

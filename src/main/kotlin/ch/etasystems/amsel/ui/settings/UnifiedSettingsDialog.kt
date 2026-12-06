@@ -121,9 +121,15 @@ fun UnifiedSettingsDialog(
                 }
             },
             onAddModel = { onnxFile, labelsFile ->
-                modelRegistry.addModel(onnxFile, labelsFile)
+                try {
+                    val neu = modelRegistry.addModel(onnxFile, labelsFile)
+                    modellHinweis = "Hinzugefügt: ${neu.name}. Zum Verwenden aktivieren (AMSEL prüft dabei das Modell)."
+                } catch (e: Exception) {
+                    modellHinweis = "Nicht hinzugefügt: ${e.message}"
+                }
                 modelsConfig = modelRegistry.load()
             },
+            onFehler = { modellHinweis = it },
             onRemoveModel = { filename ->
                 modelRegistry.removeModel(filename)
                 modelsConfig = modelRegistry.load()

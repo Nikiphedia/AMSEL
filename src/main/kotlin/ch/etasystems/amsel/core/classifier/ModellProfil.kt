@@ -115,6 +115,33 @@ data class ModellProfil(
             } catch (e: Exception) { "${datei.name}: ${e.message}" }
         }
 
+        /**
+         * Dateinamen aller Label-Dateien, die ein Profil nennt (`labels.<schluessel>.file`), ohne Ordneranteil:
+         * ein Profil darf nichts ausserhalb des Modellordners holen oder ablegen.
+         */
+        fun labelDateien(text: String): List<String> {
+            val o = json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
+            val l = o["labels"] as? JsonObject ?: return emptyList()
+            return l.values.mapNotNull { (it as? JsonObject)?.text("file") }
+                .map { File(it).name }.filter { it.isNotBlank() }.distinct()
+        }
+
+        /**
+         * Gewaehlte Datei beim Hinzufuegen: eine ONNX-Datei, oder ein Profil `<id>.pirol.json`,
+         * dann die ONNX-Datei, die es nennt (im selben Ordner). Fehler mit Grund als [IllegalArgumentException].
+         */
+        fun onnxZuAuswahl(gewaehlt: File): File {
+            if (!gewaehlt.name.endsWith(ENDUNG, ignoreCase = true)) return gewaehlt
+            val p = lesen(gewaehlt.readText(Charsets.UTF_8))
+            val onnx = File(gewaehlt.absoluteFile.parentFile, File(p.modellDatei).name)
+            require(onnx.isFile) { "${gewaehlt.name} nennt ${p.modellDatei}, die Datei liegt nicht daneben" }
+            // Das Profil gilt nur unter dem Namen <ONNX-Name>.pirol.json
+            require(profilDatei(onnx).name.equals(gewaehlt.name, ignoreCase = true)) {
+                "Profil muss ${profilDatei(onnx).name} heissen (wie die ONNX-Datei)"
+            }
+            return onnx
+        }
+
         /** Anzeigename einer Modellart aus einem schon gelesenen Profil. */
         fun name(art: String): String? = namen[art]
 

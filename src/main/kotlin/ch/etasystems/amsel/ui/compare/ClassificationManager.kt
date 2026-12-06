@@ -698,6 +698,11 @@ class ClassificationManager(
         val ersetzbar = { a: Annotation ->
             ch.etasystems.amsel.core.classifier.ScanHerkunft.ersetzbar(a, dateiId, audioData.activeAudioFileId(), scanArt, auchAeltere)
         }
+        // Schon gerechnete Abschnitte. Zwischenstaende ersetzen alte offene Erkennungen nur dort:
+        // bricht man einen erneuten Scan ab, bleiben die des frueheren Scans in den uebrigen Abschnitten
+        // (vorher waren sie nach Phase 1 in der ganzen Datei weg)
+        val gerechnet = java.util.concurrent.CopyOnWriteArrayList<Pair<Float, Float>>()
+        fun nichtGerechnet(a: Annotation) = gerechnet.none { (von, bis) -> a.startTimeSec < bis && a.endTimeSec > von }
         fun ohneDoppelte(neu: List<Annotation>): List<Annotation> =
             ch.etasystems.amsel.core.classifier.ScanHerkunft.ohneDoppelte(
                 neu, annotationManager.state.value.annotations.filterNot(ersetzbar), dateiId, audioData.activeAudioFileId(), scanArt
@@ -775,6 +780,7 @@ class ClassificationManager(
                         prioritySlice.startSec, prioritySlice.endSec
                     )
                     ensureActive()
+                    gerechnet += prioritySlice.startSec to prioritySlice.endSec
                     allResults.addAll(priorityResults)
                     _scanDetectionCount.value = priorityResults.size
                     fortschritt { it.copy(erledigtSek = prioritySlice.endSec - prioritySlice.startSec, treffer = allResults.size) }
@@ -785,7 +791,7 @@ class ClassificationManager(
                         val tempAnnotations = ohneDoppelte(createAnnotationsFromResultsQuick(priorityResults, allResults, quelle))
                         val anlegenMs = PerformanceLog.msSeit(t0)
                         annotationManager.mergeAnnotations(
-                            keep = { ann -> !ersetzbar(ann) },
+                            keep = { ann -> !ersetzbar(ann) || nichtGerechnet(ann) },
                             newAnnotations = tempAnnotations,
                             activeId = if (zeigen()) tempAnnotations.firstOrNull()?.id else null,
                             spectrogramData = messDaten()
@@ -833,6 +839,7 @@ class ClassificationManager(
                             settings, useFiltered, filterConfig,
                             slice.startSec, slice.endSec
                         )
+                        gerechnet += slice.startSec to slice.endSec
                         allResults.addAll(sliceResults)
                         _scanDetectionCount.value = allResults.size
                         fortschritt { it.copy(erledigtSek = it.erledigtSek + (slice.endSec - slice.startSec), treffer = allResults.size) }
@@ -848,7 +855,7 @@ class ClassificationManager(
                                 filteredSoFar, candidateMap, dateiId
                             )
                             annotationManager.mergeAnnotations(
-                                keep = { ann -> !ersetzbar(ann) },
+                                keep = { ann -> !ersetzbar(ann) || nichtGerechnet(ann) },
                                 newAnnotations = ohneDoppelte(progressiveAnnotations),
                                 activeId = null,  // Aktive Annotation nicht aendern
                                 spectrogramData = messDaten()

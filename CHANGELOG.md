@@ -2,6 +2,22 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveroeffentlicht]
+
+### Neu
+- Zwei Installer: `AMSEL-<Version>.msi` mit GPU-Paket wie bisher und `AMSEL-<Version>-cpu.msi` ohne (deutlich kleiner, rechnet immer auf dem Prozessor). Die CPU-Fassung sagt das unter Einstellungen → Grafikkarte
+- Lautstaerke-Kurve: wirkt immer im Export; im Sonogramm und vor dem Scan nur mit den neuen Schaltern "Kurve im Sonogramm zeigen" (Sonogramm) und "Lautstärke-Kurve in der Analyse anwenden" (Erkennung), Vorgabe beide aus. Bisher wirkte sie immer auf Anzeige und Scan
+- "Modell hinzufuegen..." nimmt PIROL-Modelle (z. B. Nighthawk): die ONNX-Datei oder das Profil `<id>.pirol.json` waehlen, AMSEL kopiert Modell, Profil und Labels mit
+
+### Behoben
+- Bricht man einen erneuten Scan ab, bleiben die offenen Erkennungen des frueheren Scans in den noch nicht gerechneten Abschnitten (vorher waren sie nach dem ersten Abschnitt in der ganzen Datei weg)
+- "Abbrechen" auch waehrend der Nachbearbeitung eines Scans (beim Scan aller Dateien rund 7 s zwischen zwei Dateien ohne Knopf)
+- "Lade Abschnitt..." blieb nach dem Abspielen in der Seitenleiste stehen
+- Leertaste waehrend "Lade Abschnitt..." startete ein zweites Laden; Esc waehrend des Ladens verhindert jetzt auch den Start
+- Hauptfenster bei vielen Erkennungen: jede Aenderung (Zoom, Blaettern, Statuszeile) filterte und zaehlte alle Erkennungen neu; gemessen 100'000 Erkennungen in 50 Dateien 462 ms je Aenderung, jetzt nur noch beim Aendern der Erkennungen (22 ms)
+- "Modell hinzufuegen..." mit einer Datei, die schon im Modellordner liegt, loeschte sie; "Entfernen" liess weitere Label-Dateien eines PIROL-Profils liegen
+- Scheitert die Wiedergabe (kein Audio-Ausgabegeraet, Geraet belegt), steht das jetzt in der Seitenleiste; vorher startete die Wiedergabe einfach nicht
+
 ## [0.0.16] — 2026-12-04
 
 ### Neu

@@ -184,6 +184,40 @@ class ModellProfilTest {
     }
 
     @Test
+    fun `Modell hinzufuegen nimmt Profil und Labels mit, auch bei Wahl des Profils`() {
+        val quelle = ordner()
+        File(quelle, "test_modell_aux.csv").writeText("name\nx\n")
+        // Gewaehlt wird das Profil: daraus die ONNX-Datei daneben
+        val onnx = ModellProfil.onnxZuAuswahl(File(quelle, "test_modell.pirol.json"))
+        assertEquals("test_modell.onnx", onnx.name)
+        assertEquals(listOf("test_modell_species.csv", "test_modell_aux.csv"),
+            ModellProfil.labelDateien(File(quelle, "test_modell.pirol.json").readText()))
+
+        val ziel = Files.createTempDirectory("amsel_modelle").toFile().apply { deleteOnExit() }
+        val eintrag = ModelRegistry(ziel).addModel(onnx, null)
+        for (name in listOf("test_modell.onnx", "test_modell.pirol.json", "test_modell_species.csv", "test_modell_aux.csv")) {
+            assertTrue(File(ziel, name).isFile, "$name fehlt im Modellordner")
+        }
+        assertEquals("Testmodell 1", eintrag.name)
+        assertEquals("test_modell_species.csv", eintrag.labelsFilename)
+        // Liegt das Modell schon im Modellordner, bleibt es erhalten (copyTo auf sich selbst loeschte es)
+        ModelRegistry(ziel).addModel(File(ziel, "test_modell.onnx"), null)
+        assertTrue(File(ziel, "test_modell.onnx").length() > 0)
+        // Entfernen nimmt Profil und alle seine Label-Dateien mit
+        ModelRegistry(ziel).removeModel("test_modell.onnx")
+        assertEquals(listOf("models.json"), ziel.list()!!.sorted())
+    }
+
+    @Test
+    fun `Profil ohne ONNX daneben wird mit Grund abgewiesen, Ordner im Labelnamen fallen weg`() {
+        val quelle = ordner()
+        File(quelle, "test_modell.onnx").delete()
+        val e = assertFailsWith<IllegalArgumentException> { ModellProfil.onnxZuAuswahl(File(quelle, "test_modell.pirol.json")) }
+        assertTrue(e.message!!.contains("test_modell.onnx"))
+        assertEquals(listOf("x.csv"), ModellProfil.labelDateien("""{"labels": {"a": {"file": "../../x.csv"}}}"""))
+    }
+
+    @Test
     fun `CSV-Felder mit Anfuehrungszeichen`() {
         assertEquals(listOf("a", "b, c", "d\"e", ""), ModellProfil.felder("a,\"b, c\",\"d\"\"e\",", ','))
         assertEquals(listOf("x", "y"), ModellProfil.felder("x\ty", '\t'))

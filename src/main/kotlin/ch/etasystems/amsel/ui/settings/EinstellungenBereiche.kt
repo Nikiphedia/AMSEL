@@ -158,7 +158,8 @@ internal fun BereichErkennung(e: EinstellungenEntwurf, aktivesModell: String, on
     }
     SectionCard("Vorbereitung des Audios") {
         Schalter("Standard-Vorfilter wie PIROL", "Hochpass 200 Hz, jedes Fenster auf gleichen Pegel. Nur für das Modell. Empfohlen: an.", e.vorfilter) { e.vorfilter = it }
-        Schalter("Bearbeitetes Material analysieren", "Filter und Lautstärke-Kurve aus der Ansicht gelten auch für den Scan.", e.bearbeitetesMaterial) { e.bearbeitetesMaterial = it }
+        Schalter("Bearbeitetes Material analysieren", "Der Filter aus der Ansicht gilt auch für den Scan.", e.bearbeitetesMaterial) { e.bearbeitetesMaterial = it }
+        Schalter("Lautstärke-Kurve in der Analyse anwenden", "Die Kurve für den Export wirkt auch auf das Audio für das Modell. Empfohlen: aus.", e.kurveInAnalyse) { e.kurveInAnalyse = it }
         Schalter("Stille Abschnitte überspringen", "Unter -50 dBFS wird nicht gerechnet. Spart Zeit, verliert leise Feldaufnahmen. Empfohlen: aus.", e.stilleUeberspringen) { e.stilleUeberspringen = it }
     }
     SectionCard("Mehrkanal-Aufnahmen") {
@@ -183,6 +184,13 @@ internal fun BereichErkennung(e: EinstellungenEntwurf, aktivesModell: String, on
 internal fun BereichGrafikkarte(e: EinstellungenEntwurf, zustand: String, prueftGerade: Boolean, onPruefen: () -> Unit) {
     SectionCard("Rechnen auf der Grafikkarte") {
         Schalter("Auf der Grafikkarte rechnen (NVIDIA, CUDA)", "Etwa 4x schneller, weniger Prozessorlast. Fehlt etwas, rechnet AMSEL auf dem Prozessor.", e.gpu) { e.gpu = it }
+        // Fassung ohne GPU-Paket (AMSEL-<version>-cpu.msi): Schalter wirkungslos, sagen warum
+        val ohneGpuPaket = remember {
+            try { ai.onnxruntime.OrtProvider.CUDA !in ai.onnxruntime.OrtEnvironment.getAvailableProviders() } catch (_: Throwable) { false }
+        }
+        if (ohneGpuPaket) {
+            Hinweis("Diese Fassung von AMSEL enthält kein GPU-Paket und rechnet immer auf dem Prozessor. Für die Grafikkarte die Fassung ohne \"-cpu\" im Namen installieren.")
+        }
         val scope = rememberCoroutineScope()
         var dialogOffen by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,6 +247,9 @@ internal fun BereichSonogramm(e: EinstellungenEntwurf) {
             ), { e.hop = it }, Modifier.weight(1f))
         }
         Hinweis("Grössere FFT: feinere Frequenz, gröbere Zeit. Blackman unterdrückt Nebenkeulen stärker als Hann.")
+    }
+    SectionCard("Lautstärke-Kurve") {
+        Schalter("Kurve im Sonogramm zeigen", "Das Sonogramm zeigt die Wirkung der Kurve. Aus: Original; die Kurve wirkt dann nur im Audio-Export.", e.kurveImSonogramm) { e.kurveImSonogramm = it }
     }
     SectionCard("Zoom beim Anklicken") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1788,7 +1788,8 @@ private fun handleGlobalShortcut(
         event.key == Key.Escape -> {
             when {
                 // Auch eine pausierte Wiedergabe: sonst setzte die Leertaste spaeter dort fort
-                uiState.isPlaying || uiState.isPaused -> { viewModel.stopPlayback(); true }
+                // ... und eine, deren Abschnitt noch laedt: sonst startete sie nach Esc trotzdem
+                uiState.isPlaying || uiState.isPaused || viewModel.wiedergabeLaedt() -> { viewModel.stopPlayback(); true }
                 uiState.selectedAnnotationIds.isNotEmpty() -> { viewModel.clearMultiSelection(); true }
                 // Vorher clearSelection(): das loeschte nur die Bereichsauswahl, die Markierung blieb aktiv
                 uiState.activeAnnotationId != null -> { viewModel.markierungAufheben(); true }

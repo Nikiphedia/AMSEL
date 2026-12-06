@@ -262,7 +262,8 @@ class CompareViewModel {
             audioSegment = { _uiState.value.audioSegment },
             pcmCache = { _uiState.value.pcmCache },
             volumeEnvelope = { _uiState.value.volumeEnvelope },
-            volumeEnvelopeActive = { _uiState.value.volumeEnvelopeActive }
+            // Kurve gilt immer im Export, im Sonogramm nur auf Wunsch (Einstellungen)
+            volumeEnvelopeActive = { _uiState.value.volumeEnvelopeActive && SettingsStore.load().kurveImSonogramm }
         ),
         onStatusUpdate = { statusText, sidebarStatus ->
             _localState.update {
@@ -305,7 +306,8 @@ class CompareViewModel {
             audioSegment = { _uiState.value.audioSegment },
             pcmCache = { _uiState.value.pcmCache },
             volumeEnvelope = { _uiState.value.volumeEnvelope },
-            volumeEnvelopeActive = { _uiState.value.volumeEnvelopeActive },
+            // Kurve gilt immer im Export, vor dem Scan nur auf Wunsch (Einstellungen)
+            volumeEnvelopeActive = { _uiState.value.volumeEnvelopeActive && SettingsStore.load().kurveInAnalyse },
             filterConfig = { _uiState.value.filterConfig },
             maxFreqHz = { spectrogramManager.maxFreqHz },
             totalDurationSec = { _uiState.value.totalDurationSec },
@@ -360,10 +362,27 @@ class CompareViewModel {
         onZoomToRange = { start, end -> spectrogramManager.zoomToRange(start, end) }
     )
 
+    /** Stand des Schalters "Kurve im Sonogramm" beim letzten reloadSettings */
+    private var kurveImSonogrammStand = SettingsStore.load().kurveImSonogramm
+
+    /** Zuletzt vom PlaybackManager gesetzte Meldung der Seitenleiste */
+    @Volatile
+    private var letzterWiedergabeStatus = ""
+
     // Manager: Playback (Play/Pause/Stop, Position, Referenz-Audio)
     private val playbackManager = PlaybackManager(
         onStatusUpdate = { msg ->
-            _localState.update { it.copy(sidebarStatus = if (msg.isNotBlank()) msg else it.sidebarStatus) }
+            // Leer raeumt nur die eigene Meldung ("Lade Abschnitt..."), nicht die eines Scans oder Imports.
+            // Vorher blieb "Lade Abschnitt..." nach dem Abspielen in der Seitenleiste stehen.
+            val vorher = letzterWiedergabeStatus
+            letzterWiedergabeStatus = msg
+            _localState.update {
+                when {
+                    msg.isNotBlank() -> it.copy(sidebarStatus = msg)
+                    it.sidebarStatus == vorher -> it.copy(sidebarStatus = "")
+                    else -> it
+                }
+            }
         },
         onViewportFollow = { newStart, newEnd ->
             // Koordinaten + debounced Neuberechnung, damit das Bild zur neuen Zeitachse passt
@@ -435,6 +454,7 @@ class CompareViewModel {
             }
         }
 
+        val dateiAnsichtCache = DateiAnsicht()
         scope.launch {
             combine(
                 combine(volumeManager.state, audioManager.state, playbackManager.state) { v, a, p -> Triple(v, a, p) },
@@ -444,6 +464,7 @@ class CompareViewModel {
                 val (volume, audio, playback) = vap
                 val (spectro, annotation) = san
                 val (classification, project, local) = cpl
+                val dateiAnsicht = dateiAnsichtCache.berechne(annotation.annotations, audio.activeFileId, audio.loadedFiles.keys)
                 CompareUiState(
                     // Audio (10 Felder)
                     audioFile = audio.audioFile,
@@ -494,19 +515,9 @@ class CompareViewModel {
                     normGainDb = spectro.normGainDb,
                     normReferenceMaxDb = spectro.normReferenceMaxDb,
                     // Annotation (8 Felder) — nur Annotations der aktiven Audio-Datei anzeigen
-                    annotations = annotation.annotations.filter {
-                        it.audioFileId == (audio.activeFileId ?: "") || it.audioFileId.isEmpty()
-                    },
-                    annotationStatsPerFile = run {
-                        val alleAnnotationen = annotation.annotations
-                        audio.loadedFiles.keys.associateWith { fileId ->
-                            val fuerDatei = alleAnnotationen.filter {
-                                it.audioFileId == fileId ||
-                                (it.audioFileId.isEmpty() && fileId == audio.activeFileId)
-                            }
-                            Pair(fuerDatei.size, fuerDatei.count { it.verified })
-                        }
-                    },
+                    // Nur neu gerechnet, wenn sich Annotationen oder Dateien aendern (DateiAnsicht)
+                    annotations = dateiAnsicht.annotationen,
+                    annotationStatsPerFile = dateiAnsicht.zaehler,
                     activeAnnotationId = annotation.activeAnnotationId,
                     editingLabelId = annotation.editingLabelId,
                     selectedAnnotationIds = annotation.selectedAnnotationIds,
@@ -1627,6 +1638,9 @@ class CompareViewModel {
         playbackManager.stopPlayback()
     }
 
+    /** Abschnitt fuer die Wiedergabe laedt noch (vor dem Start) */
+    fun wiedergabeLaedt(): Boolean = playbackManager.laedt()
+
     /** Startet Playback ab einer bestimmten Position (Space+Klick, AP-52). */
     fun seekToPositionAndPlay(positionSec: Float) {
         neuAbspielen(positionSec, _uiState.value.viewEndSec)
@@ -2214,6 +2228,14 @@ class CompareViewModel {
     fun reloadSettings() {
         val settings = SettingsStore.load()
         spectrogramManager.maxFreqHz = settings.maxFrequencyHz.toFloat()
+
+        // Schalter "Kurve im Sonogramm" geaendert: Bild mit bzw. ohne Kurve neu rechnen
+        if (settings.kurveImSonogramm != kurveImSonogrammStand) {
+            kurveImSonogrammStand = settings.kurveImSonogramm
+            if (_uiState.value.volumeEnvelopeActive && _uiState.value.volumeEnvelope.isNotEmpty()) {
+                spectrogramManager.applyFilterDebounced(spectrogramManager.state.value.filterConfig)
+            }
+        }
 
         // Vergleichs-Algorithmus ggf. aktualisieren
         val newMetric = createMetric(settings.comparisonAlgorithm)

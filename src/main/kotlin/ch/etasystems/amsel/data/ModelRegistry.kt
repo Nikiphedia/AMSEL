@@ -146,16 +146,28 @@ class ModelRegistry(
     fun addModel(sourceFile: File, labelsFile: File?): ModelEntry {
         modelsDir.mkdirs()
         val targetOnnx = File(modelsDir, sourceFile.name)
-        sourceFile.copyTo(targetOnnx, overwrite = true)
+        kopieren(sourceFile, targetOnnx)
+
+        // Modellprofil daneben (pirol-model/1, z.B. Nighthawk aus PIROL): Profil und die Label-Dateien,
+        // die es nennt, mitnehmen. Pruefsummen, Eingang und Ausgang prueft AMSEL beim Aktivieren.
+        val profil = ch.etasystems.amsel.core.classifier.ModellProfil.profilDatei(sourceFile).takeIf { it.isFile }
+        if (profil != null) {
+            kopieren(profil, File(modelsDir, profil.name))
+            for (name in ch.etasystems.amsel.core.classifier.ModellProfil.labelDateien(profil.readText(Charsets.UTF_8))) {
+                val quelle = File(sourceFile.absoluteFile.parentFile, name)
+                if (quelle.isFile) kopieren(quelle, File(modelsDir, name))
+            }
+        }
 
         val targetLabels = if (labelsFile != null) {
             val lf = File(modelsDir, labelsFile.name)
-            labelsFile.copyTo(lf, overwrite = true)
+            kopieren(labelsFile, lf)
             lf
         } else null
 
-        val entry = classifyModel(targetOnnx).copy(
-            labelsFilename = targetLabels?.name
+        val gefunden = classifyModel(targetOnnx)
+        val entry = gefunden.copy(
+            labelsFilename = targetLabels?.name ?: gefunden.labelsFilename
         )
 
         val config = load()
@@ -165,6 +177,12 @@ class ModelRegistry(
         save(updated)
 
         return entry
+    }
+
+    /** Kopieren; liegt die Datei schon im Modellordner, nichts tun (copyTo loeschte sie sonst vorher). */
+    private fun kopieren(quelle: File, ziel: File) {
+        if (quelle.canonicalFile == ziel.canonicalFile) return
+        quelle.copyTo(ziel, overwrite = true)
     }
 
     fun removeModel(filename: String) {
@@ -180,8 +198,16 @@ class ModelRegistry(
         if (model.labelsFilename != null && model.labelsFilename !in nochGebraucht) {
             File(modelsDir, model.labelsFilename).delete()
         }
-        // Modellprofil daneben (pirol-model/1)
-        File(modelsDir, File(filename).nameWithoutExtension + ch.etasystems.amsel.core.classifier.ModellProfil.ENDUNG).delete()
+        // Modellprofil daneben (pirol-model/1) samt den weiteren Label-Dateien, die es nennt
+        // (z.B. Nebenausgaenge), soweit kein anderes Modell sie braucht
+        val profil = File(modelsDir, File(filename).nameWithoutExtension + ch.etasystems.amsel.core.classifier.ModellProfil.ENDUNG)
+        if (profil.isFile) {
+            val genannt = try {
+                ch.etasystems.amsel.core.classifier.ModellProfil.labelDateien(profil.readText(Charsets.UTF_8))
+            } catch (_: Exception) { emptyList() }
+            for (name in genannt) if (name !in nochGebraucht) File(modelsDir, name).delete()
+            profil.delete()
+        }
 
         val updated = config.copy(
             models = config.models.filter { it.filename != filename },

@@ -170,6 +170,10 @@ data class AppSettings(
     val birdnetMinConf: Float = 0.1f,
     /** BirdNET: Bearbeitetes Material analysieren (Filter + Volume Envelope angewendet) */
     val birdnetUseFiltered: Boolean = true,
+    /** Lautstaerke-Kurve (Export) auch im Sonogramm zeigen. Aus = Sonogramm zeigt das Original. */
+    val kurveImSonogramm: Boolean = false,
+    /** Lautstaerke-Kurve (Export) auch vor dem Scan anwenden. Aus = Modell bekommt das Original. */
+    val kurveInAnalyse: Boolean = false,
     /** BirdNET: Fenster unter -50 dBFS ueberspringen. Aus = alle Fenster rechnen (noetig fuer leise Feldaufnahmen). */
     val birdnetSkipSilence: Boolean = false,
     /** Scan: alle wieviel Sekunden ein neues Fenster startet. 0 = Fensterlaenge (kein Ueberlappen). */

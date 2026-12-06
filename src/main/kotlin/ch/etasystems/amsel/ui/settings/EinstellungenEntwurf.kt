@@ -45,6 +45,7 @@ internal class EinstellungenEntwurf(s: AppSettings) {
     // Erkennung
     var minKonfidenz by mutableFloatStateOf(s.birdnetMinConf)
     var bearbeitetesMaterial by mutableStateOf(s.birdnetUseFiltered)
+    var kurveInAnalyse by mutableStateOf(s.kurveInAnalyse)
     var stilleUeberspringen by mutableStateOf(s.birdnetSkipSilence)
     var schrittSek by mutableFloatStateOf(s.scanSchrittSek)
     var vorfilter by mutableStateOf(s.erkennungsVorfilter)
@@ -59,6 +60,7 @@ internal class EinstellungenEntwurf(s: AppSettings) {
 
     // Sonogramm und Wiedergabe
     var fenster by mutableStateOf(s.specWindowType)
+    var kurveImSonogramm by mutableStateOf(s.kurveImSonogramm)
     var fft by mutableStateOf(s.specFftSize)
     var hop by mutableStateOf(s.specHopFraction)
     var vorlauf by mutableStateOf(zahlText(s.eventPrerollSec, 1))
@@ -106,6 +108,7 @@ internal class EinstellungenEntwurf(s: AppSettings) {
 
         birdnetMinConf = minKonfidenz.coerceIn(0f, 1f),   // wie bisher 0..1; der Regler deckt 0.01..0.9 ab
         birdnetUseFiltered = bearbeitetesMaterial,
+        kurveInAnalyse = kurveInAnalyse,
         birdnetSkipSilence = stilleUeberspringen,
         scanSchrittSek = schrittSek,
         erkennungsVorfilter = vorfilter,
@@ -119,6 +122,7 @@ internal class EinstellungenEntwurf(s: AppSettings) {
         gpuBibliothekOrdner = gpuOrdner.trim().trim('"'),
 
         specWindowType = fenster,
+        kurveImSonogramm = kurveImSonogramm,
         specFftSize = fft,
         specHopFraction = hop,
         eventPrerollSec = (leseZahl(vorlauf) ?: basis.eventPrerollSec).coerceIn(0f, 60f),
