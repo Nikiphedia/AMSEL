@@ -2,7 +2,7 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
-## [Unveröffentlicht]
+## [0.0.18] — 2026-12-07
 
 ### Geändert
 - PIROL-Modelle (z. B. Nighthawk) liefern nur noch Treffer über der eingestellten Schwelle. Bisher füllte AMSEL wie bei BirdNET jedes Fenster auf 3 Kandidaten auf, auch mit Werten unter 0.01 (gemessen 20 min Aufnahme: 3600 Treffer, jetzt 5 bei Schwelle 0.25). BirdNET und Perch bleiben unverändert
