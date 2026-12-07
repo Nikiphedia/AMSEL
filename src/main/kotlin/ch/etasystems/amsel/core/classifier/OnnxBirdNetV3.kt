@@ -392,8 +392,9 @@ class OnnxBirdNetV3(
 
         // Mindestens 3 Kandidaten, aber alle ueber der Schwelle
         val aboveThreshold = scoredIndices.filter { it.second >= schwelle }
-        val candidates = if (aboveThreshold.size >= 3 || adapter.profil?.minKonfidenz != null) {
-            // Profil mit eigener Mindestschwelle: nichts darunter auffuellen, sonst wirkt sie nicht (PIROL: Schwelle hart)
+        val candidates = if (aboveThreshold.size >= 3 || adapter.profil != null) {
+            // Profil-Modelle (PIROL, z.B. Nighthawk): nichts unter der Schwelle auffuellen (PIROL: Schwelle hart).
+            // Sonst entstehen ohne eigene Profil-Schwelle je Fenster 3 Treffer, auch unter 0.01.
             aboveThreshold.take(10)
         } else {
             // Unter 3 ueber Schwelle: auffuellen mit naechstbesten

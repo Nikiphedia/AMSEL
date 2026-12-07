@@ -81,7 +81,7 @@ namespace AmselDialog
         void GetSelectedItems(out IShellItemArray ppsai);
     }
 
-    // IFileSaveDialog: nur der IFileDialog-Teil wird gebraucht
+    // IFileSaveDialog: nur der IFileDialog-Teil wird gebraucht (bis SetDefaultExtension; Reihenfolge = vtable)
     [ComImport, Guid("84bccd23-5fde-4cdb-aea4-af64b83d78ab"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IFileSaveDialog
     {
@@ -103,6 +103,8 @@ namespace AmselDialog
         void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
         void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
         void GetResult(out IShellItem ppsi);
+        void AddPlace(IShellItem psi, int fdap);
+        void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
     }
 
     [ComImport, Guid("6d5140c1-7436-11ce-8034-00aa006009fa"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

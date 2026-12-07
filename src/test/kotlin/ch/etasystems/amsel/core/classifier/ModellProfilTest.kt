@@ -113,9 +113,9 @@ class ModellProfilTest {
         val k = OnnxBirdNetV3.fuerAuswahl("test_modell.onnx", dir)
         try {
             assertEquals("test_modell", k.adapter.art)
-            val treffer = runBlocking { k.classify(sinus(1.0f), rate, chunkDurationSec = 3f, minConfidence = 0.6f, topN = 0) }
+            val treffer = runBlocking { k.classify(sinus(1.0f), rate, chunkDurationSec = 3f, minConfidence = 0.001f, topN = 0) }
             assertEquals(3, k.speciesCount)   // nach dem Laden; Background zaehlt nicht
-            // Zwei Fenster zu 0.5 s (Laenge vom Profil, nicht vom Aufrufer), je mind. 3 Kandidaten
+            // Zwei Fenster zu 0.5 s (Laenge vom Profil, nicht vom Aufrufer), je 3 Kandidaten ueber 0.001
             assertEquals(setOf(0f, 0.5f), treffer.map { it.startTime }.toSet())
             val erstes = treffer.filter { it.startTime == 0f }.sortedByDescending { it.confidence }
             assertEquals(listOf("Strix aluco", "Parus major", "Turdus merula"), erstes.map { it.scientificName })
@@ -139,6 +139,16 @@ class ModellProfilTest {
         try {
             val treffer = runBlocking { k.classify(sinus(1.0f), rate, minConfidence = 0.1f, topN = 0) }
             // je Fenster nur Strix (Sigmoid >= 0.99); Parus (0.5) und Turdus nicht, obwohl ueber der globalen 0.1
+            assertEquals(listOf("Strix aluco", "Strix aluco"), treffer.map { it.scientificName })
+        } finally { k.close() }
+    }
+
+    @Test
+    fun `Profil ohne eigene Schwelle fuellt nicht unter die eingestellte Schwelle auf`() {
+        val k = OnnxBirdNetV3.fuerAuswahl("test_modell.onnx", ordner())
+        try {
+            val treffer = runBlocking { k.classify(sinus(1.0f), rate, minConfidence = 0.6f, topN = 0) }
+            // je Fenster nur Strix (0.99); Parus (0.5) und Turdus nicht, anders als bei BirdNET ohne Profil
             assertEquals(listOf("Strix aluco", "Strix aluco"), treffer.map { it.scientificName })
         } finally { k.close() }
     }
