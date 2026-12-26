@@ -1557,15 +1557,22 @@ class CompareViewModel {
             // PIROL: weitere Kandidaten und Genauigkeit der Position aus der Detektionsdatei daneben.
             // Fehlt sie oder ist sie unlesbar, bleibt es bei der Tabelle.
             var ergaenzt = 0
+            var versatz: Double? = null
             val ergebnis = if (gelesen.istPirol) {
                 val detektionsDatei = ch.etasystems.amsel.core.importer.PirolDetektionen.dateiZurTabelle(datei)
                 if (detektionsDatei != null) {
                     try {
+                        val detektionen = ch.etasystems.amsel.core.importer.PirolDetektionen.lese(detektionsDatei)
+                        // PIROL vor 0.2.1: Wanduhrzeit der Tabelle zu spaet, neu lesen mit Korrektur
+                        versatz = ch.etasystems.amsel.core.importer.PirolDetektionen.startVersatz(gelesen.annotationen, detektionen)
+                        val basis = versatz?.let {
+                            ch.etasystems.amsel.core.export.RavenSelectionImporter.importiere(datei, aktiveId, geladen, dauer, zeitVersatzSec = it)
+                        } ?: gelesen
                         val e = ch.etasystems.amsel.core.importer.PirolDetektionen.ergaenze(
-                            gelesen.annotationen, ch.etasystems.amsel.core.importer.PirolDetektionen.lese(detektionsDatei), gelesen.spalten
+                            basis.annotationen, detektionen, basis.spalten
                         )
                         ergaenzt = e.mitAlternativen
-                        gelesen.copy(annotationen = e.annotationen)
+                        basis.copy(annotationen = e.annotationen)
                     } catch (e: Exception) {
                         logger.warn("Detektionsdatei nicht lesbar: {}", detektionsDatei, e)
                         gelesen
@@ -1609,8 +1616,9 @@ class CompareViewModel {
             val doppeltHinweis = if (schonDa > 0) ", $schonDa schon vorhanden" else ""
             val verteilHinweis = if (anzahlDateien > 1) " in $anzahlDateien Dateien" else ""
             val kandidatenHinweis = if (ergaenzt > 0) ", $ergaenzt mit weiteren Kandidaten" else ""
+            val versatzHinweis = versatz?.let { ", Uhrzeit um " + String.format(java.util.Locale.US, "%.1f", it) + " s korrigiert (PIROL vor 0.2.1)" }.orEmpty()
             _localState.update {
-                it.copy(statusText = "Raven-Import: ${neue.size} Annotationen$verteilHinweis$kandidatenHinweis$doppeltHinweis$gpsHinweis$fehlerHinweis$dateiHinweis")
+                it.copy(statusText = "Raven-Import: ${neue.size} Annotationen$verteilHinweis$kandidatenHinweis$versatzHinweis$doppeltHinweis$gpsHinweis$fehlerHinweis$dateiHinweis")
             }
     }
 

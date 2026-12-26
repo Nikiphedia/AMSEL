@@ -136,13 +136,19 @@ object RavenSelectionImporter {
      * @param dauerSec Laenge der geladenen Dateien: AudioFileId -> Sekunden. Eine Zeile, die ueber
      *                 das Dateiende hinausreicht (PIROL: Episode ueber eine Segmentgrenze), wird
      *                 dort gekuerzt. Leer = nicht kuerzen.
+     * @param zeitVersatzSec PIROL vor 0.2.1: um so viele Sekunden liegt "Begin Date Time" zu spaet
+     *                 (siehe [ch.etasystems.amsel.core.importer.PirolDetektionen.startVersatz]).
+     *                 Wird von der Wanduhrzeit der Zeilen und vom Dateianfang abgezogen; manuelle
+     *                 Eintraege (Erfassungszeit) bleiben. 0 = keine Korrektur.
      */
     fun importiere(
         datei: File,
         fileId: String,
         audioDateien: Map<String, String> = emptyMap(),
-        dauerSec: Map<String, Float> = emptyMap()
+        dauerSec: Map<String, Float> = emptyMap(),
+        zeitVersatzSec: Double = 0.0
     ): RavenImportResult {
+        val versatzNanos = (zeitVersatzSec * 1e9).toLong()
         val idJeDatei = audioDateien.mapKeys { it.key.lowercase() }
         val zeilen = datei.bufferedReader(Charsets.UTF_8).readLines()
         if (zeilen.isEmpty()) {
@@ -273,10 +279,6 @@ object RavenSelectionImporter {
                 .mapNotNull { (name, idx) -> feld(idx).trim().takeIf { it.isNotEmpty() }?.let { name to it } }
                 .takeIf { it.isNotEmpty() }
                 ?.let { OrtungsDaten(it.toMap()) }
-            val zusatz = zusatzSpalten
-                .mapNotNull { (name, idx) -> feld(idx).trim().takeIf { it.isNotEmpty() }?.let { name to it } }
-                .toMap()
-
             val label = if (idxSpecies >= 0) {
                 feld(idxSpecies).trim().ifEmpty { "Unbekannt" }
             } else "Unbekannt"
@@ -285,6 +287,19 @@ object RavenSelectionImporter {
             // (Beginn = Ende) und traegt als Konfidenz den Platzhalter 1.000, keinen Modellwert.
             // Aeltere Tabellen (bis 0.1.4) haben die Spalte "Manual" nicht: dort an der Laenge 0 erkannt.
             val manuell = istPirol && (feld(idxManuell).trim() == "1" || end <= begin)
+
+            // PIROL vor 0.2.1: Wanduhrzeit der Zeile um den Versatz zu spaet (nicht bei manuellen Eintraegen)
+            val zeilenZeit = if (istPirol && idxZeit >= 0 && versatzNanos != 0L && !manuell) {
+                try {
+                    OffsetDateTime.parse(feld(idxZeit).trim()).minusNanos(versatzNanos)
+                } catch (_: Exception) { null }
+            } else null
+            val zusatz = zusatzSpalten
+                .mapNotNull { (name, idx) -> feld(idx).trim().takeIf { it.isNotEmpty() }?.let { name to it } }
+                .toMap()
+                .let { z ->
+                    if (zeilenZeit != null && SPALTE_ZEIT in z) z + (SPALTE_ZEIT to zeilenZeit.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)) else z
+                }
             val konfidenz = when {
                 manuell -> null
                 idxKonf >= 0 -> parseFloat(feld(idxKonf))?.takeIf { it > 0f && it <= 1f }
@@ -391,7 +406,7 @@ object RavenSelectionImporter {
             val aufVollerSekunde = begin == begin.toLong().toFloat()
             val dateiAnfang = if (istPirol && idxZeit >= 0 && !manuell) {
                 try {
-                    OffsetDateTime.parse(feld(idxZeit).trim()).minusNanos((begin.toDouble() * 1e9).toLong())
+                    OffsetDateTime.parse(feld(idxZeit).trim()).minusNanos((begin.toDouble() * 1e9).toLong() + versatzNanos)
                 } catch (_: Exception) { null }
             } else null
             val bisher = metaJeDatei[ziel]

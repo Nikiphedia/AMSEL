@@ -2,6 +2,11 @@
 
 Alle relevanten Änderungen an AMSEL werden in dieser Datei dokumentiert.
 
+## [Unveröffentlicht]
+
+### Behoben
+- PIROL-Sessions vor PIROL 0.2.1: Die Uhrzeit der Erkennungen und der Anfang der Aufnahme lagen um Vorlauf und Startdauer zu spät, weil PIROL die Wanduhrzeit damals ab dem Startdruck rechnete. AMSEL bestimmt den Versatz beim Import aus `detections.jsonl` und korrigiert ihn; die Statuszeile nennt ihn (gemessen an zwei Beispiel-Sessions: 1.9 s und 0.4 s). Neue Sessions bleiben unverändert
+
 ## [0.0.18] — 2026-12-07
 
 ### Geändert

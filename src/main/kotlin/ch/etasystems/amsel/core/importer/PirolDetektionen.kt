@@ -49,7 +49,11 @@ object PirolDetektionen {
         val notiz: String? = null,
         val memo: String? = null,
         /** Art des Modells, wenn der Nutzer eine Alternative gewaehlt hat; null = keine Wahl */
-        val modellArt: String? = null
+        val modellArt: String? = null,
+        /** `timestampMs`: Wanduhrzeit des Fensterbeginns (Epoch-ms); stimmt auch bei PIROL vor 0.2.1 */
+        val zeitMs: Long? = null,
+        /** `chunkStartSec`: Fensterbeginn auf der Achse der ganzen Session (ueber alle Segmente) */
+        val fensterSec: Double? = null
     )
 
     /** Ergebnis von [ergaenze]: die Annotationen und wie viele davon etwas dazubekommen haben. */
@@ -160,8 +164,55 @@ object PirolDetektionen {
             anzahl = obj.zahl("count")?.toInt(),
             atlasCode = obj.text("atlasCode")?.takeIf { it.isNotBlank() },
             notiz = obj.text("note")?.takeIf { it.isNotBlank() },
-            memo = obj.text("voiceMemoFile")?.takeIf { it.isNotBlank() }
+            memo = obj.text("voiceMemoFile")?.takeIf { it.isNotBlank() },
+            zeitMs = obj.zahl("timestampMs")?.toLong()?.takeIf { it > 0L },
+            fensterSec = obj.zahl("chunkStartSec")?.takeIf { it >= 0.0 }
         )
+    }
+
+    /** Groesster plausibler Versatz: Preroll bis 30 s plus Startdauer (Info PIROL 2026-12-07). */
+    private const val MAX_VERSATZ_SEC = 60.0
+
+    /** Kleinerer Versatz gilt als Messrauschen (gemessen: `timestampMs` schwankt um rund 0.04 s). */
+    private const val MIN_VERSATZ_SEC = 0.1
+
+    /**
+     * Um wie viele Sekunden "Begin Date Time" der Tabelle zu spaet liegt. Bis PIROL 0.2.1 war
+     * `startedAt` der Startdruck statt des ersten Samples; die Tabelle rechnet ab `startedAt`,
+     * `timestampMs` in `detections.jsonl` war schon immer richtig (Info PIROL 2026-12-07).
+     *
+     * Je Zeile: (Wanduhrzeit - Zeit in der Datei) - (`timestampMs` - `chunkStartSec`). Die Tabelle
+     * zaehlt je Segmentdatei, `chunkStartSec` ueber die ganze Session: ab dem zweiten Segment kommt
+     * der Anfang des Segments dazu. Deshalb je Datei der Median, davon der kleinste (erstes Segment).
+     * Nur Zeilen auf voller Sekunde (bis 0.1.4 rundete die Tabelle die Wanduhrzeit ab), keine
+     * manuellen Eintraege und keine Zeilen ohne Detektion.
+     *
+     * @return Versatz in Sekunden, null = keiner (PIROL ab 0.2.1) oder nicht bestimmbar
+     */
+    fun startVersatz(annotationen: List<Annotation>, detektionen: Map<String, Detektion>): Double? {
+        if (detektionen.isEmpty()) return null
+        val jeDatei = HashMap<String, MutableList<Double>>()
+        for (a in annotationen) {
+            if (a.endTimeSec <= a.startTimeSec || a.zusatz["Manual"]?.trim() == "1") continue
+            if (a.startTimeSec != a.startTimeSec.toLong().toFloat()) continue
+            val d = a.zusatz["Cluster"]?.let { detektionen[it] } ?: continue
+            val zeitMs = d.zeitMs ?: continue
+            val fenster = d.fensterSec ?: continue
+            val wanduhr = try {
+                java.time.OffsetDateTime.parse(a.zusatz["Begin Date Time"]?.trim() ?: continue).toInstant()
+            } catch (_: Exception) { continue }
+            val tabelle = wanduhr.epochSecond + wanduhr.nano / 1e9 - a.startTimeSec
+            val detektion = zeitMs / 1000.0 - fenster
+            jeDatei.getOrPut(a.audioFileId) { ArrayList() } += tabelle - detektion
+        }
+        // Auf Millisekunden (timestampMs ist ganzzahlig): keine Rechenreste in der korrigierten Uhrzeit
+        val versatz = jeDatei.values.minOfOrNull { median(it) }?.let { Math.round(it * 1000) / 1000.0 } ?: return null
+        return versatz.takeIf { it >= MIN_VERSATZ_SEC && it <= MAX_VERSATZ_SEC }
+    }
+
+    private fun median(werte: List<Double>): Double {
+        val s = werte.sorted()
+        return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
 
     /**
